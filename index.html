@@ -227,6 +227,7 @@
     body.is-locked .act-write .btn { filter: grayscale(.85); opacity: .5; }
     body.is-locked .act-write .btn:hover { transform: none; }
     .pw-input { letter-spacing: 2px; }
+    .pin-input { -webkit-text-security: disc; }   /* ô chữ thường nhưng hiện dấu chấm: trình duyệt không hỏi lưu mật khẩu */
     .remember { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 2px 0 6px; cursor: pointer; }
     .remember input { width: 16px; height: 16px; accent-color: var(--brand); }
     body.need-login .container { filter: blur(4px); pointer-events: none; user-select: none; }
@@ -517,13 +518,14 @@
 <!-- ============ LỚP 1: ĐĂNG NHẬP (mật khẩu mạnh, bắt buộc để xem) ============ -->
 <div id="mdLogin" class="modal-bg"><div class="modal" style="max-width:440px;">
     <div class="modal-head"><span id="loginTitle">🔐 Đăng nhập DocuFactory</span></div>
-    <div class="modal-body">
+    <form id="loginForm" class="modal-body" onsubmit="submitLogin(); return false;" autocomplete="on">
+        <input type="text" name="username" value="DocuFactory" autocomplete="username" style="display:none;" readonly>
         <div id="loginMsg" class="msg"></div>
-        <div class="form-row"><label id="loginLabel">Mật khẩu</label><input id="loginPw" type="password" class="pw-input" autocomplete="current-password"></div>
-        <div class="form-row" id="loginPw2Row" style="display:none;"><label>Nhập lại</label><input id="loginPw2" type="password" class="pw-input" autocomplete="new-password"></div>
-        <div class="form-row" id="loginPinRow" style="display:none;"><label>MK khóa trang hiện tại</label><input id="loginPin" type="password" class="pw-input" autocomplete="off"></div>
+        <div class="form-row"><label id="loginLabel">Mật khẩu</label><input id="loginPw" name="password" type="password" class="pw-input" autocomplete="current-password"></div>
+        <div class="form-row" id="loginPw2Row" style="display:none;"><label>Nhập lại</label><input id="loginPw2" name="password2" type="password" class="pw-input" autocomplete="new-password"></div>
+        <div class="form-row" id="loginPinRow" style="display:none;"><label>MK khóa trang hiện tại</label><input id="loginPin" type="text" class="pw-input pin-input" autocomplete="off" spellcheck="false" data-lpignore="true"></div>
         <label class="remember"><input type="checkbox" id="loginRemember" checked> Ghi nhớ trên máy này (30 ngày)</label>
-    </div>
+    </form>
     <div class="modal-foot"><button class="btn btn-green" id="loginBtn" onclick="submitLogin()">🔐 Đăng nhập</button></div>
 </div></div>
 
@@ -532,8 +534,8 @@
     <div class="modal-head"><span id="unlockTitle">🔓 Mở khóa để thao tác</span><button class="x" onclick="closeModal('mdUnlock')">✖</button></div>
     <div class="modal-body">
         <div id="unlockMsg" class="msg"></div>
-        <div class="form-row"><label id="unlockLabel">Mật khẩu khóa trang</label><input id="unlockPw" type="password" class="pw-input" autocomplete="off"></div>
-        <div class="form-row" id="unlockPw2Row" style="display:none;"><label>Nhập lại</label><input id="unlockPw2" type="password" class="pw-input" autocomplete="off"></div>
+        <div class="form-row"><label id="unlockLabel">Mật khẩu khóa trang</label><input id="unlockPw" type="text" class="pw-input pin-input" autocomplete="off" spellcheck="false" data-lpignore="true"></div>
+        <div class="form-row" id="unlockPw2Row" style="display:none;"><label>Nhập lại</label><input id="unlockPw2" type="text" class="pw-input pin-input" autocomplete="off" spellcheck="false" data-lpignore="true"></div>
     </div>
     <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdUnlock')">Đóng</button><button class="btn btn-green" id="unlockBtn" onclick="submitUnlock()">🔓 Mở khóa</button></div>
 </div></div>
@@ -543,9 +545,9 @@
     <div class="modal-body">
         <div id="pwMsg" class="msg"></div>
         <div class="form-row"><label>Đổi mật khẩu</label><select id="pwKind"><option value="pin">🔑 Khóa trang (lớp 2)</option><option value="login">🔐 Đăng nhập (lớp 1)</option></select></div>
-        <div class="form-row"><label>Mật khẩu hiện tại</label><input id="pwOld" type="password" class="pw-input" autocomplete="current-password"></div>
-        <div class="form-row"><label>Mật khẩu mới</label><input id="pwNew" type="password" class="pw-input" autocomplete="new-password"></div>
-        <div class="form-row"><label>Nhập lại mới</label><input id="pwNew2" type="password" class="pw-input" autocomplete="new-password"></div>
+        <div class="form-row"><label>Mật khẩu hiện tại</label><input id="pwOld" type="text" class="pw-input pin-input" autocomplete="off" spellcheck="false" data-lpignore="true"></div>
+        <div class="form-row"><label>Mật khẩu mới</label><input id="pwNew" type="text" class="pw-input pin-input" autocomplete="off" spellcheck="false" data-lpignore="true"></div>
+        <div class="form-row"><label>Nhập lại mới</label><input id="pwNew2" type="text" class="pw-input pin-input" autocomplete="off" spellcheck="false" data-lpignore="true"></div>
     </div>
     <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdPw')">Đóng</button><button class="btn btn-green" onclick="submitPw()">💾 Lưu</button></div>
 </div></div>
@@ -873,6 +875,7 @@
                 showLoading(false);
                 const r = JSON.parse(raw);
                 if (!r.ok) { if (r.code === 'NO_LOGIN') { hasLogin = false; return openLoginModal(); } return setMsg('loginMsg', '❌ ' + r.msg, 'err'); }
+                ['loginPw','loginPw2','loginPin'].forEach(x => $(x).value = '');
                 hasLogin = true; saveToken(r.token, remember); setLocked(true);
                 closeModal('mdLogin'); document.body.classList.remove('need-login');
                 loadAll();
@@ -919,6 +922,7 @@
                 if (r.code === 'LOGIN') { closeModal('mdUnlock'); return sessionExpired(r.msg); }
                 if (r.code === 'NO_PIN') { hasPw = false; return openUnlockModal(); }
                 if (!r.ok) return setMsg('unlockMsg', '❌ ' + r.msg, 'err');
+                $('unlockPw').value = ''; $('unlockPw2').value = '';
                 hasPw = true; setLocked(false); lastActive = Date.now();
                 closeModal('mdUnlock'); toast('🔓 Đã mở khóa — có thể thao tác');
             })
@@ -930,6 +934,7 @@
         if ($('pwNew').value !== $('pwNew2').value) return setMsg('pwMsg', '❌ Hai lần nhập mật khẩu mới không khớp.', 'err');
         const r = await api('changePassword', $('pwKind').value, $('pwOld').value, $('pwNew').value);
         if (!r.ok) return setMsg('pwMsg', '❌ ' + r.msg, 'err');
+        ['pwOld','pwNew','pwNew2'].forEach(x => $(x).value = '');
         closeModal('mdPw'); toast('✅ ' + r.msg);
     }
     document.addEventListener('DOMContentLoaded', () => {
