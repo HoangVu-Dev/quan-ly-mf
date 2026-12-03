@@ -229,7 +229,7 @@
     .pw-input { letter-spacing: 2px; }
     .remember { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 2px 0 6px; cursor: pointer; }
     .remember input { width: 16px; height: 16px; accent-color: var(--brand); }
-    body.need-login .container > *:not(.brand-head) { filter: blur(3px); pointer-events: none; user-select: none; }
+    body.need-login .container { filter: blur(4px); pointer-events: none; user-select: none; }
     /* Ô nhập mã MF (tìm kiếm, mượn / trả, thêm / sửa MF): chữ và con trỏ căn giữa */
     .ver-flow { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
     .ver-old { background: #E4E8E6; color: #5F6B65; padding: 2px 9px; border-radius: 6px; text-decoration: line-through; }
@@ -321,9 +321,10 @@
             <div class="brand-app">QUẢN LÝ MF · DOCUFACTORY</div>
             <div id="lblUpdateTime" class="update-time">⏳ Đang tải dữ liệu...</div>
             <div class="lock-area">
-                <span id="lockBadge" class="lock-badge locked">🔒 Chưa đăng nhập</span>
-                <button id="btnLock" class="btn btn-green lock-btn" onclick="toggleLock()">🔓 Đăng nhập</button>
+                <span id="lockBadge" class="lock-badge locked">🔒 Chỉ xem</span>
+                <button id="btnLock" class="btn btn-green lock-btn" onclick="toggleLock()">🔓 Mở khóa</button>
                 <button id="btnChangePw" class="btn btn-light lock-btn" onclick="openPwModal()" style="display:none;">🔑 Đổi mật khẩu</button>
+                <button id="btnLogout" class="btn btn-light lock-btn" onclick="doLogout()" title="Đăng xuất khỏi máy này">⏏ Đăng xuất</button>
             </div>
         </div>
     </div>
@@ -513,22 +514,35 @@
     <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdEmp')">Đóng</button><button class="btn btn-green" onclick="submitEmp()">💾 Lưu</button></div>
 </div></div>
 
-<!-- ============ POPUP MỞ KHÓA ============ -->
+<!-- ============ LỚP 1: ĐĂNG NHẬP (mật khẩu mạnh, bắt buộc để xem) ============ -->
+<div id="mdLogin" class="modal-bg"><div class="modal" style="max-width:440px;">
+    <div class="modal-head"><span id="loginTitle">🔐 Đăng nhập DocuFactory</span></div>
+    <div class="modal-body">
+        <div id="loginMsg" class="msg"></div>
+        <div class="form-row"><label id="loginLabel">Mật khẩu</label><input id="loginPw" type="password" class="pw-input" autocomplete="current-password"></div>
+        <div class="form-row" id="loginPw2Row" style="display:none;"><label>Nhập lại</label><input id="loginPw2" type="password" class="pw-input" autocomplete="new-password"></div>
+        <div class="form-row" id="loginPinRow" style="display:none;"><label>MK khóa trang hiện tại</label><input id="loginPin" type="password" class="pw-input" autocomplete="off"></div>
+        <label class="remember"><input type="checkbox" id="loginRemember" checked> Ghi nhớ trên máy này (30 ngày)</label>
+    </div>
+    <div class="modal-foot"><button class="btn btn-green" id="loginBtn" onclick="submitLogin()">🔐 Đăng nhập</button></div>
+</div></div>
+
+<!-- ============ LỚP 2: MỞ KHÓA THAO TÁC SỬA (mật khẩu ngắn) ============ -->
 <div id="mdUnlock" class="modal-bg"><div class="modal" style="max-width:420px;">
-    <div class="modal-head"><span id="unlockTitle">🔓 Đăng nhập</span><button class="x" id="unlockX" onclick="closeModal('mdUnlock')">✖</button></div>
+    <div class="modal-head"><span id="unlockTitle">🔓 Mở khóa để thao tác</span><button class="x" onclick="closeModal('mdUnlock')">✖</button></div>
     <div class="modal-body">
         <div id="unlockMsg" class="msg"></div>
-        <div class="form-row"><label id="unlockLabel">Mật khẩu</label><input id="unlockPw" type="password" class="pw-input" autocomplete="current-password"></div>
-        <div class="form-row" id="unlockPw2Row" style="display:none;"><label>Nhập lại</label><input id="unlockPw2" type="password" class="pw-input" autocomplete="new-password"></div>
-        <label class="remember"><input type="checkbox" id="unlockRemember"> Ghi nhớ trên máy này (30 ngày)</label>
+        <div class="form-row"><label id="unlockLabel">Mật khẩu khóa trang</label><input id="unlockPw" type="password" class="pw-input" autocomplete="off"></div>
+        <div class="form-row" id="unlockPw2Row" style="display:none;"><label>Nhập lại</label><input id="unlockPw2" type="password" class="pw-input" autocomplete="off"></div>
     </div>
-    <div class="modal-foot"><button class="btn btn-gray" id="unlockClose" onclick="closeModal('mdUnlock')">Đóng</button><button class="btn btn-green" id="unlockBtn" onclick="submitUnlock()">🔓 Mở khóa</button></div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdUnlock')">Đóng</button><button class="btn btn-green" id="unlockBtn" onclick="submitUnlock()">🔓 Mở khóa</button></div>
 </div></div>
 
 <div id="mdPw" class="modal-bg"><div class="modal" style="max-width:420px;">
     <div class="modal-head"><span>🔑 Đổi mật khẩu</span><button class="x" onclick="closeModal('mdPw')">✖</button></div>
     <div class="modal-body">
         <div id="pwMsg" class="msg"></div>
+        <div class="form-row"><label>Đổi mật khẩu</label><select id="pwKind"><option value="pin">🔑 Khóa trang (lớp 2)</option><option value="login">🔐 Đăng nhập (lớp 1)</option></select></div>
         <div class="form-row"><label>Mật khẩu hiện tại</label><input id="pwOld" type="password" class="pw-input" autocomplete="current-password"></div>
         <div class="form-row"><label>Mật khẩu mới</label><input id="pwNew" type="password" class="pw-input" autocomplete="new-password"></div>
         <div class="form-row"><label>Nhập lại mới</label><input id="pwNew2" type="password" class="pw-input" autocomplete="new-password"></div>
@@ -681,7 +695,8 @@
                     let r;
                     try { r = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { r = null; }
                     if (!r) return res({ ok: false, msg: 'Máy chủ không trả về dữ liệu hợp lệ.' });
-                    if (r.code === 'LOCKED') { saveToken(''); setLocked(true); openUnlockModal(r.msg, true); }
+                    if (r.code === 'LOGIN') sessionExpired(r.msg);
+                    else if (r.code === 'LOCKED') { setLocked(true); openUnlockModal(r.msg); }
                     if (r.ok && r.data) { try { setData(r.data); if (rememberMe) localStorage.setItem('df_cache', JSON.stringify(r.data)); } catch (e) { if (!D.mf.length) showFatal('Lỗi hiển thị dữ liệu: ' + e.message); } }
                     res(r);
                 })
@@ -804,10 +819,12 @@
             else if (viewMode === 'INK') inkSub === 'SETS' ? openInkModal(selected) : openJobModal(selected);
         });
     });
-    // ================= KHÓA / MỞ KHÓA =================
-    let authToken = '', isUnlocked = false, hasPw = true, lastActive = Date.now();
-    const IDLE_LOCK_MIN = 30;    // không thao tác 30 phút thì tự khóa lại
-    let rememberMe = false, loginForced = false;
+    // ================= MẬT KHẨU 2 LỚP =================
+    // Lớp 1 – mật khẩu ĐĂNG NHẬP (mạnh): bắt buộc để xem dữ liệu, có "Ghi nhớ 30 ngày".
+    // Lớp 2 – mật khẩu KHÓA TRANG (ngắn): mở / khóa thao tác thêm, sửa, xóa. Khóa lại vẫn xem được.
+    let authToken = '', isUnlocked = false, hasPw = true, hasLogin = true, lastActive = Date.now();
+    const IDLE_LOCK_MIN = 30;    // không thao tác 30 phút thì tự KHÓA lại (vẫn đăng nhập)
+    let rememberMe = false;
     try { authToken = localStorage.getItem('df_token') || ''; rememberMe = !!authToken; if (!authToken) authToken = sessionStorage.getItem('df_token') || ''; } catch (e) {}
     // Ghi nhớ → lưu ở localStorage (còn khi tắt trình duyệt, 30 ngày); không → sessionStorage (đóng tab là mất)
     function saveToken(t, remember) {
@@ -821,37 +838,75 @@
     }
     function setLocked(locked) {
         isUnlocked = !locked;
-        if (locked) saveToken('');
         document.body.classList.toggle('is-locked', locked);
         $('lockBadge').className = 'lock-badge ' + (locked ? 'locked' : 'open');
-        $('lockBadge').textContent = locked ? '🔒 Chưa đăng nhập' : (rememberMe ? '🔓 Đã đăng nhập (ghi nhớ)' : '🔓 Đã đăng nhập');
-        $('btnLock').textContent = locked ? '🔓 Đăng nhập' : '🔒 Đăng xuất';
+        $('lockBadge').textContent = locked ? '🔒 Chỉ xem' : '🔓 Đang mở khóa';
+        $('btnLock').textContent = locked ? '🔓 Mở khóa' : '🔒 Khóa lại';
         $('btnLock').className = 'btn lock-btn ' + (locked ? 'btn-green' : 'btn-amber');
         $('btnChangePw').style.display = locked ? 'none' : '';
-        if (locked) document.querySelectorAll('.modal-bg.show').forEach(m => { if (!['mdUnlock','mdConfirm'].includes(m.id)) m.classList.remove('show'); });
+        if (locked) document.querySelectorAll('.modal-bg.show').forEach(m => { if (!['mdUnlock','mdLogin','mdConfirm'].includes(m.id)) m.classList.remove('show'); });
+    }
+    // ---- Lớp 1: đăng nhập ----
+    function openLoginModal(msg) {
+        const first = !hasLogin;
+        document.body.classList.add('need-login');
+        document.querySelectorAll('.modal-bg.show').forEach(m => { if (m.id !== 'mdLogin') m.classList.remove('show'); });
+        $('loginTitle').textContent = first ? '🔑 Đặt mật khẩu đăng nhập' : '🔐 Đăng nhập DocuFactory';
+        $('loginLabel').textContent = first ? 'Mật khẩu mới' : 'Mật khẩu';
+        $('loginPw2Row').style.display = first ? 'flex' : 'none';
+        $('loginPinRow').style.display = first && hasPw ? 'flex' : 'none';
+        $('loginBtn').textContent = first ? '💾 Đặt mật khẩu' : '🔐 Đăng nhập';
+        $('loginRemember').checked = true;
+        ['loginPw','loginPw2','loginPin'].forEach(x => $(x).value = '');
+        setMsg('loginMsg', msg || (first
+            ? 'Đặt mật khẩu MẠNH (ít nhất 8 ký tự, nên có chữ hoa, số, ký hiệu) để vào xem dữ liệu.' + (hasPw ? ' Nhập kèm mật khẩu khóa trang hiện tại để xác nhận là bạn.' : '')
+            : 'Nhập mật khẩu đăng nhập để xem dữ liệu.'), msg ? 'err' : 'ok');
+        openModal('mdLogin');
+        setTimeout(() => $('loginPw').focus(), 50);
+    }
+    function submitLogin() {
+        const pw = $('loginPw').value, remember = $('loginRemember').checked;
+        if (!hasLogin && pw !== $('loginPw2').value) return setMsg('loginMsg', '❌ Hai lần nhập mật khẩu không khớp.', 'err');
+        showLoading(true);
+        const run = google.script.run
+            .withSuccessHandler(raw => {
+                showLoading(false);
+                const r = JSON.parse(raw);
+                if (!r.ok) { if (r.code === 'NO_LOGIN') { hasLogin = false; return openLoginModal(); } return setMsg('loginMsg', '❌ ' + r.msg, 'err'); }
+                hasLogin = true; saveToken(r.token, remember); setLocked(true);
+                closeModal('mdLogin'); document.body.classList.remove('need-login');
+                loadAll();
+            })
+            .withFailureHandler(e => { showLoading(false); setMsg('loginMsg', '❌ ' + ((e && e.message) || e), 'err'); });
+        hasLogin ? run.login(pw, remember) : run.setFirstLogin(pw, $('loginPin').value, remember);
     }
     // Đăng xuất: hủy vé trên máy chủ, xóa vé + dữ liệu lưu tạm trên máy, quay về màn hình đăng nhập
-    function toggleLock() {
-        if (!isUnlocked) return openUnlockModal(null, loginForced);
+    function doLogout() {
         const t = authToken; saveToken('');
         const done = () => location.reload();
-        google.script.run.withSuccessHandler(done).withFailureHandler(done).lockNow(t);
+        google.script.run.withSuccessHandler(done).withFailureHandler(done).logout(t);
         setTimeout(done, 4000);
     }
-    function openUnlockModal(msg, forced) {
+    // Vé đăng nhập hết hạn / bị hủy → về màn hình đăng nhập
+    function sessionExpired(msg) { saveToken(''); setLocked(true); openLoginModal(msg || 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'); }
+
+    // ---- Lớp 2: mở / khóa thao tác sửa ----
+    function toggleLock() {
+        if (!isUnlocked) return openUnlockModal();
+        setLocked(true); toast('🔒 Đã khóa — chỉ xem');
+        google.script.run.withFailureHandler(() => {}).lockNow(authToken);
+    }
+    function openUnlockModal(msg) {
+        if (!authToken) return openLoginModal();
         const first = !hasPw;
-        loginForced = !!forced;
-        // Bắt buộc đăng nhập (chưa có vé): không cho đóng popup, làm mờ nội dung phía sau
-        $('unlockX').style.display = forced ? 'none' : ''; $('unlockClose').style.display = forced ? 'none' : '';
-        document.body.classList.toggle('need-login', !!forced);
-        $('unlockRemember').checked = rememberMe || !!forced;
-        $('unlockTitle').textContent = first ? '🔑 Đặt mật khẩu lần đầu' : '🔐 Đăng nhập DocuFactory';
-        $('unlockLabel').textContent = first ? 'Mật khẩu mới' : 'Mật khẩu';
+        $('unlockTitle').textContent = first ? '🔑 Đặt mật khẩu khóa trang' : '🔓 Mở khóa để thao tác';
+        $('unlockLabel').textContent = first ? 'Mật khẩu mới' : 'Mật khẩu khóa trang';
         $('unlockPw2Row').style.display = first ? 'flex' : 'none';
-        $('unlockBtn').textContent = first ? '💾 Đặt mật khẩu' : '🔓 Đăng nhập';
+        $('unlockBtn').textContent = first ? '💾 Đặt mật khẩu' : '🔓 Mở khóa';
         $('unlockPw').value = ''; $('unlockPw2').value = '';
-        setMsg('unlockMsg', msg || (first ? 'Chưa có mật khẩu. Đặt mật khẩu (ít nhất 4 ký tự).' : 'Nhập mật khẩu để xem và thao tác dữ liệu.'), msg ? 'err' : 'ok');
+        setMsg('unlockMsg', msg || (first ? 'Chưa có mật khẩu khóa trang. Đặt mật khẩu NGẮN (ít nhất 4 ký tự, khác mật khẩu đăng nhập).' : 'Trang đang ở chế độ chỉ xem. Nhập mật khẩu khóa trang để thêm / sửa / xóa.'), msg ? 'err' : 'ok');
         openModal('mdUnlock');
+        setTimeout(() => $('unlockPw').focus(), 50);
     }
     function submitUnlock() {
         const pw = $('unlockPw').value;
@@ -861,37 +916,36 @@
             .withSuccessHandler(raw => {
                 showLoading(false);
                 const r = JSON.parse(raw);
+                if (r.code === 'LOGIN') { closeModal('mdUnlock'); return sessionExpired(r.msg); }
+                if (r.code === 'NO_PIN') { hasPw = false; return openUnlockModal(); }
                 if (!r.ok) return setMsg('unlockMsg', '❌ ' + r.msg, 'err');
-                hasPw = true; saveToken(r.token, $('unlockRemember').checked); setLocked(false); lastActive = Date.now();
-                closeModal('mdUnlock'); document.body.classList.remove('need-login');
-                if (loginForced) { loginForced = false; loadAll(); } else toast('🔓 Đã đăng nhập');
+                hasPw = true; setLocked(false); lastActive = Date.now();
+                closeModal('mdUnlock'); toast('🔓 Đã mở khóa — có thể thao tác');
             })
             .withFailureHandler(e => { showLoading(false); setMsg('unlockMsg', '❌ ' + ((e && e.message) || e), 'err'); })
-            [hasPw ? 'unlock' : 'setFirstPassword'](pw, $('unlockRemember').checked);
+            [hasPw ? 'unlock' : 'setFirstPassword'](authToken, pw);
     }
-    function openPwModal() { ['pwOld','pwNew','pwNew2'].forEach(x => $(x).value = ''); setMsg('pwMsg', ''); openModal('mdPw'); }
+    function openPwModal() { ['pwOld','pwNew','pwNew2'].forEach(x => $(x).value = ''); $('pwKind').value = 'pin'; setMsg('pwMsg', ''); openModal('mdPw'); }
     async function submitPw() {
         if ($('pwNew').value !== $('pwNew2').value) return setMsg('pwMsg', '❌ Hai lần nhập mật khẩu mới không khớp.', 'err');
-        const r = await api('changePassword', $('pwOld').value, $('pwNew').value);
+        const r = await api('changePassword', $('pwKind').value, $('pwOld').value, $('pwNew').value);
         if (!r.ok) return setMsg('pwMsg', '❌ ' + r.msg, 'err');
         closeModal('mdPw'); toast('✅ ' + r.msg);
     }
-    function checkLockState() {
-        google.script.run.withSuccessHandler(raw => {
-            try { const r = JSON.parse(raw); hasPw = r.hasPassword; setLocked(!r.unlocked); } catch (e) { setLocked(true); }
-        }).withFailureHandler(() => setLocked(true)).lockInfo(authToken);
-    }
     document.addEventListener('DOMContentLoaded', () => {
-        // Đang khóa: bấm nút thêm/sửa/xóa/mượn/trả/lên/xuống → hiện ô mật khẩu thay vì thao tác
+        // Đang khóa: bấm nút thêm/sửa/xóa/mượn/trả/lên/xuống → hiện ô mật khẩu khóa trang
         document.addEventListener('click', e => {
             const b = e.target.closest('.act-write .btn');
-            if (b && !isUnlocked) { e.preventDefault(); e.stopImmediatePropagation(); openUnlockModal(null, loginForced); }
+            if (b && !isUnlocked) { e.preventDefault(); e.stopImmediatePropagation(); openUnlockModal(); }
         }, true);
         $('unlockPw').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); hasPw ? submitUnlock() : $('unlockPw2').focus(); } });
         $('unlockPw2').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitUnlock(); } });
+        $('loginPw').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); hasLogin ? submitLogin() : $('loginPw2').focus(); } });
+        $('loginPw2').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); hasPw ? $('loginPin').focus() : submitLogin(); } });
+        $('loginPin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitLogin(); } });
         ['mousemove','keydown','click'].forEach(ev => document.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
         setInterval(() => {
-            if (isUnlocked && !rememberMe && Date.now() - lastActive > IDLE_LOCK_MIN * 60000) toggleLock();   // ghi nhớ thì không tự đăng xuất
+            if (isUnlocked && Date.now() - lastActive > IDLE_LOCK_MIN * 60000) { toggleLock(); toast(`🔒 Tự khóa sau ${IDLE_LOCK_MIN} phút không thao tác`); }
         }, 60000);
     });
 
@@ -941,7 +995,7 @@
                 .withSuccessHandler(raw => {
                     let r; try { r = JSON.parse(raw); } catch (e) { r = { ok: false, msg: 'Phản hồi không hợp lệ' }; }
                     if (r.ok) { if (!orderPending) setOrderStatus('✅ Đã lưu thứ tự'); }
-                    else { toast('❌ ' + r.msg, true); if (r.code === 'LOCKED') { setLocked(true); openUnlockModal(r.msg); } loadAll(); }
+                    else { toast('❌ ' + r.msg, true); if (r.code === 'LOGIN') return res(sessionExpired(r.msg)); if (r.code === 'LOCKED') { setLocked(true); openUnlockModal(r.msg); } loadAll(); }
                     res();
                 })
                 .withFailureHandler(e => { toast('❌ Lưu thứ tự lỗi: ' + ((e && e.message) || e), true); loadAll(); res(); })
@@ -1777,7 +1831,7 @@
         // Đã "ghi nhớ": hiện ngay dữ liệu lần trước (lưu trên máy), tải bản mới ở nền
         let usedCache = false;
         if (rememberMe && !D.mf.length) {
-            try { const c = JSON.parse(localStorage.getItem('df_cache') || 'null'); if (c && c.mf) { setData(c); setLocked(false); usedCache = true; } } catch (e) {}
+            try { const c = JSON.parse(localStorage.getItem('df_cache') || 'null'); if (c && c.mf) { setData(c); setLocked(true); usedCache = true; } } catch (e) {}
         }
         if (!usedCache) showLoading(true);
         $('lblUpdateTime').textContent = usedCache ? '⏳ Đang làm mới dữ liệu...' : '⏳ Đang tải dữ liệu...';
@@ -1791,14 +1845,14 @@
                 catch (e) { return showFatal('Dữ liệu trả về bị hỏng: ' + e.message); }
                 if (!data) return showFatal('Máy chủ trả về dữ liệu rỗng.');
                 if (data.code === 'LOCKED') {   // chưa đăng nhập / vé hết hạn
-                    hasPw = data.hasPassword !== false; saveToken('');
+                    hasPw = data.hasPassword !== false; hasLogin = data.hasLogin !== false; saveToken('');
                     $('lblUpdateTime').textContent = '🔐 Vui lòng đăng nhập';
-                    return askLogin();
+                    return openLoginModal();
                 }
                 if (data.error) return showFatal('Lỗi máy chủ: ' + data.error);
                 try { setData(data); } catch (e) { return showFatal('Lỗi hiển thị dữ liệu: ' + e.message); }
-                hasPw = data.hasPassword !== false;
-                setLocked(false);
+                hasPw = data.hasPassword !== false; hasLogin = data.hasLogin !== false;
+                setLocked(!data.unlocked);
                 if (rememberMe) { try { localStorage.setItem('df_cache', JSON.stringify(data)); } catch (e) {} }
                 console.log('Tải xong sau', Date.now() - t0, 'ms');
             })
@@ -1808,7 +1862,7 @@
     // Chưa có vé → hỏi máy chủ đã có mật khẩu chưa, rồi hiện popup đăng nhập bắt buộc
     function askLogin() {
         google.script.run
-            .withSuccessHandler(raw => { try { hasPw = JSON.parse(raw).hasPassword; } catch (e) {} openUnlockModal(null, true); })
+            .withSuccessHandler(raw => { try { const r = JSON.parse(raw); hasPw = r.hasPassword; hasLogin = r.hasLogin; } catch (e) {} openLoginModal(); })
             .withFailureHandler(e => showFatal((e && e.message) || String(e)))
             .lockInfo('');
     }
