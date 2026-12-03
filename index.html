@@ -1,0 +1,1829 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DocuFactory - Quản lý MF</title>
+<!-- ===================== CẤU HÌNH KHI ĐẶT GIAO DIỆN TRÊN GITHUB PAGES =====================
+     Dán link Web App của Apps Script (kết thúc bằng /exec) vào giữa 2 dấu nháy bên dưới.
+     Bản index.html để trong Apps Script thì KHÔNG cần sửa dòng này (ở đó app dùng google.script.run). -->
+<script>
+    window.API_URL = 'https://script.google.com/macros/s/AKfycbzUb8IiTqLqTtrlbG_ldg4a3Mqauy1F0uHXhhk0IsytG1mGcjiqTzH4el3YGyY0eXPhhA/exec';
+</script>
+<script>
+    // Cầu nối: ngoài Google (GitHub) không có google.script.run → tự tạo bản thay thế gọi API bằng fetch.
+    // Nhờ vậy phần còn lại của app giữ nguyên cách gọi google.script.run.<hàm>(...).
+    window.__onGoogle = !!(window.google && window.google.script && window.google.script.run);
+    if (!window.__onGoogle) {
+        window.google = window.google || {};
+        window.google.script = {
+            get run() {
+                var ok = function () {}, fail = function () {};
+                var p = new Proxy({}, { get: function (_, fn) {
+                    if (fn === 'withSuccessHandler') return function (h) { ok = h; return p; };
+                    if (fn === 'withFailureHandler') return function (h) { fail = h; return p; };
+                    if (fn === 'withUserObject') return function () { return p; };
+                    return function () {
+                        var args = Array.prototype.slice.call(arguments);
+                        if (!/^https:/.test(window.API_URL || '')) { fail(new Error('Chưa dán link Web App vào API_URL ở đầu file index.html')); return; }
+                        fetch(window.API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
+                            .then(function (r) { if (!r.ok) throw new Error('Máy chủ trả lỗi HTTP ' + r.status); return r.text(); })
+                            .then(function (t) { ok(t); })
+                            .catch(function (e) { fail(new Error('Không kết nối được Apps Script: ' + (e && e.message || e))); });
+                    };
+                } });
+                return p;
+            }
+        };
+    }
+</script>
+<!-- Canh lỗi: chạy TRƯỚC mọi thứ, viết kiểu JS cũ để trình duyệt nào cũng chạy được.
+     Nếu mã giao diện hỏng hoặc trang không khởi động được thì hiện lý do thay vì đứng im. -->
+<script>
+    window.__appStarted = false;
+    function __showBootError(text) {
+        var el = document.getElementById('lblUpdateTime');
+        if (el) el.innerHTML = '<span style="color:#C62828;font-weight:700">\u274C ' + String(text).replace(/</g, '&lt;') + '</span>';
+    }
+    window.onerror = function (msg, src, line, col) { __showBootError('Lỗi giao diện: ' + msg + ' (dòng ' + line + ':' + col + ')'); };
+    setTimeout(function () {
+        if (!window.__appStarted) __showBootError('Trang chưa khởi động được sau 15 giây. Trình duyệt: ' + navigator.userAgent);
+    }, 15000);
+</script>
+<style>
+    :root {
+        /* Tông chủ đạo: xanh lá đậm kiểu biểu mẫu Exxelia */
+        --brand: #0F7A45; --brand-dark: #0A5C33; --brand-darker: #08472A;
+        --brand-light: #EAF6EF; --brand-soft: #F4FAF6; --brand-border: #A8D8BA;
+        --ink: #1F2A24; --ink-2: #3F4B44; --muted: #6B7A72; --line: #E2E8E4; --bg: #F2F5F3;
+        --blue: #1D6FD8; --blue-light: #EAF2FD; --blue-dark: #1556AB;
+        --red: #C62828; --red-light: #FDECEC;
+        --amber: #C77700; --amber-light: #FFF6E5; --amber-dark: #8A5300;
+        --pink-dark: #A3165A; --pink-light: #FCEFF5;
+        --old: #8A9690; --old-bg: #F1F3F2;
+        /* tên biến cũ để không phải sửa JS */
+        --navy: var(--brand-dark); --green: var(--brand); --green-dark: var(--brand-dark); --green-light: var(--brand-light);
+        --slate: var(--muted); --slate-dark: var(--ink-2); --slate-light: #EEF2EF; --border: var(--line);
+    }
+    * { box-sizing: border-box; }
+    body { font-family: 'Be Vietnam Pro', 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 14px; background: var(--bg); color: var(--ink); font-size: 14px; }
+    .container { max-width: 1180px; margin: 0 auto; background: white; padding: 18px 22px 22px; border-radius: 12px; box-shadow: 0 1px 3px rgba(16,40,28,.08), 0 8px 24px rgba(16,40,28,.05); }
+
+    /* ==== HEADER ==== */
+    .brand-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 3px solid var(--brand); margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
+    .brand-logo { display: flex; align-items: baseline; gap: 12px; }
+    .brand-name { font-size: 30px; font-weight: 800; letter-spacing: 1px; color: #2B3A33; line-height: 1; }
+    .brand-sub { font-size: 14px; font-weight: 700; color: var(--brand); letter-spacing: 1.5px; }
+    .brand-right { text-align: right; }
+    .brand-app { font-weight: 800; color: var(--ink-2); font-size: 15px; letter-spacing: .5px; }
+    .update-time { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    /* ==== TAB CHÍNH ==== */
+    .mode-bar { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 12px; flex-wrap: wrap; }
+    .mode-btn { background: transparent; border: none; border-bottom: 3px solid transparent; margin-bottom: -1px; padding: 10px 16px; font-family: inherit; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; transition: .15s; }
+    .mode-btn:hover { color: var(--brand-dark); background: var(--brand-soft); }
+    .mode-btn.active { color: var(--brand-dark); border-bottom-color: var(--brand); font-weight: 800; }
+
+    /* ==== CHỌN BỘ PHẬN (dùng chung) ==== */
+    .dept-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .dept-btn { flex: 1; min-width: 90px; background: white; border: 1.5px solid var(--brand-border); color: var(--brand-dark); padding: 8px 10px; font-family: inherit; font-size: 13.5px; font-weight: 700; border-radius: 8px; cursor: pointer; transition: .15s; }
+    .dept-btn:hover { background: var(--brand-soft); }
+    .dept-btn.active { background: var(--brand); border-color: var(--brand); color: white; box-shadow: 0 2px 6px rgba(15,122,69,.25); }
+
+    /* ==== KHUNG TIÊU ĐỀ TRANG (giống khung xanh trong biểu mẫu) ==== */
+    .dept-title { background: var(--brand-soft); border: 1px solid var(--brand-border); border-left: 5px solid var(--brand); border-radius: 8px; padding: 10px 14px; text-align: center; font-weight: 800; color: var(--brand-dark); font-size: 15px; margin: 0 0 12px; letter-spacing: .3px; }
+
+    /* ==== TOOLBAR ==== */
+    .toolbar-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; padding: 10px; background: #F8FAF9; border: 1px solid var(--line); border-radius: 10px; }
+    .grp { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    /* Ô tìm kiếm: LUÔN đứng đầu thanh công cụ, cùng độ rộng & cùng vị trí ở mọi trang */
+    .toolbar-row > .search-container { flex: 0 0 300px; min-width: 0; }
+    /* Hàng lọc ngày (trang Mượn/Trả, Cập nhật MF): nằm riêng bên dưới, thẳng lề trái với ô tìm kiếm */
+    .filter-line { flex-basis: 100%; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-top: 8px; border-top: 1px dashed var(--line); }
+    @media (max-width: 640px) { .toolbar-row > .search-container { flex: 1 1 100%; } }
+    .date-range { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .dr-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+    .dr-quick { padding: 6px 10px; font-size: 12.5px; }
+    .segmented { display: flex; gap: 2px; background: white; border: 1px solid var(--line); padding: 3px; border-radius: 8px; }
+    .seg-btn { background: transparent; border: none; padding: 6px 10px; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink-2); cursor: pointer; border-radius: 6px; white-space: nowrap; }
+    .seg-btn.on-all { background: var(--ink-2); color: white; }
+    .seg-btn.on-borrow { background: var(--blue); color: white; }
+    .seg-btn.on-return { background: var(--brand); color: white; }
+
+    .btn { border: 1px solid transparent; padding: 8px 13px; font-family: inherit; font-weight: 600; border-radius: 8px; cursor: pointer; font-size: 13px; white-space: nowrap; color: white; transition: .15s; }
+    .btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .btn-green { background: var(--brand); } .btn-navy { background: var(--brand-darker); } .btn-blue { background: var(--blue); }
+    .btn-amber { background: var(--amber); } .btn-red { background: var(--red); } .btn-gray { background: white; color: var(--ink-2); border-color: #CBD5CF; }
+    .btn-light { background: white; color: var(--brand-dark); border-color: var(--brand-border); }
+    .btn-light.on { background: var(--brand-light); border-color: var(--brand); }
+
+    .date-input { padding: 7px 9px; border: 1.5px solid #CBD5CF; background: white; border-radius: 8px; font-family: inherit; font-size: 13px; outline: none; color: var(--ink); }
+    .date-input:focus { border-color: var(--brand); }
+    .clear-date-btn { background: white; color: var(--red); border: 1.5px solid #E8BDBD; width: 28px; height: 28px; font-weight: bold; border-radius: 50%; cursor: pointer; font-size: 11px; }
+    .search-container { position: relative; flex: 1 1 180px; min-width: 150px; }
+    .search-box { width: 100%; padding: 8px 30px 8px 30px; text-align: center; border: 1.5px solid #CBD5CF; border-radius: 8px; font-family: inherit; font-size: 13.5px; outline: none; color: var(--ink); background: white; }
+    .search-box:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(15,122,69,.12); }
+    .clear-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: var(--muted); font-size: 14px; cursor: pointer; display: none; }
+
+    /* ==== BẢNG ==== */
+    .table-responsive { width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { background: var(--brand-light); color: var(--brand-darker); font-weight: 700; padding: 10px 6px; font-size: 12.5px; text-align: center; white-space: nowrap; border-bottom: 2px solid var(--brand); letter-spacing: .2px; }
+    td { padding: 9px 6px; border-bottom: 1px solid #EDF1EE; font-size: 13.5px; text-align: center; white-space: nowrap; }
+    td.wrap { white-space: normal; text-align: left; }
+    tbody tr { cursor: pointer; transition: background .1s; }
+    tbody tr:hover { background: #F6FAF7; }
+    tbody tr.selected, tbody tr.selected:hover { background: #FFF7DD !important; box-shadow: inset 0 0 0 2px #E5B300; }
+    .col-stt { width: 46px; font-size: 12px; color: var(--muted); }
+    .col-mf { font-size: 14.5px; font-weight: 700; color: var(--ink); text-align: left; padding-left: 10px; }
+    .left { text-align: left; padding-left: 10px; }
+    th.col-hl { background: var(--brand); color: white; }
+    td.col-hl { background: rgba(15,122,69,.06); font-weight: 700; }
+
+    /* MF mới / cũ: vạch màu bên trái + nhãn */
+    tbody tr.row-new td:first-child { box-shadow: inset 4px 0 0 var(--brand); }
+    tbody tr.row-old td:first-child { box-shadow: inset 4px 0 0 #B8C2BC; }
+    .row-old { background: var(--old-bg) !important; color: var(--old); }
+    .row-old .col-mf { color: var(--old); }
+    .row-old .col-mf > span:first-child { text-decoration: line-through; }
+    .tag-new, .tag-old { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; text-decoration: none !important; }
+    .tag-new { background: var(--brand-light); color: var(--brand-dark); border: 1px solid var(--brand-border); }
+    .tag-old { background: #E4E8E6; color: #6B7570; border: 1px solid #CFD6D2; }
+
+    .mf-meta { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
+    .meta-tag { background: var(--slate-light); border-radius: 4px; padding: 2px 6px; }
+    .qty-badge { background: var(--blue-light); color: var(--blue-dark); padding: 3px 10px; border-radius: 12px; font-weight: 700; }
+    .badge-borrow { background: var(--blue-light); color: var(--blue-dark); padding: 3px 9px; border-radius: 6px; font-weight: 700; font-size: 12.5px; }
+    .badge-return { background: var(--brand-light); color: var(--brand-dark); padding: 3px 9px; border-radius: 6px; font-weight: 700; font-size: 12.5px; }
+    .badge-off { background: #E4E8E6; color: var(--muted); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+    .badge-new { background: var(--brand); color: white; padding: 3px 9px; border-radius: 6px; font-weight: 700; font-size: 12px; }
+    .badge-old { background: #DDE2DF; color: #5F6B65; padding: 3px 9px; border-radius: 6px; font-weight: 700; font-size: 12px; }
+    .emp-chip { display: inline-block; background: var(--pink-light); color: var(--pink-dark); border-radius: 5px; padding: 2px 6px; margin: 1px; font-size: 12px; font-weight: 600; }
+    .muted { color: var(--muted); font-size: 12px; font-style: italic; }
+    .text-cabinet { color: var(--brand-dark); font-weight: 700; } .text-holding { color: var(--pink-dark); font-weight: 700; } .text-total { color: var(--ink); font-weight: 700; }
+    .doc-link-btn { font-size: 16px; text-decoration: none; cursor: pointer; display: inline-block; padding: 2px 4px; border-radius: 5px; }
+    .doc-link-btn:hover { background: var(--brand-light); }
+    .empty-message { text-align: center; padding: 28px; color: var(--muted); font-style: italic; font-size: 13px; }
+    .pagination-bar { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 8px 0; }
+    .page-btn { background: white; color: var(--brand-dark); border: 1.5px solid var(--brand-border); padding: 6px 13px; font-family: inherit; font-weight: 700; font-size: 13px; border-radius: 7px; cursor: pointer; }
+    .page-btn:hover:not(:disabled) { background: var(--brand-light); }
+    .page-btn:disabled { color: #B5C0BA; border-color: var(--line); cursor: not-allowed; }
+    .page-info { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+    .hint { font-size: 12px; color: var(--muted); text-align: center; margin: 2px 0 4px; font-style: italic; }
+
+    /* ==== POPUP (kéo thả được bằng thanh tiêu đề) ==== */
+    .modal-bg { position: fixed; inset: 0; background: rgba(12,30,20,.38); display: none; align-items: flex-start; justify-content: center; z-index: 50; padding: 50px 10px; overflow-y: auto; }
+    .modal-bg.show { display: flex; }
+    .modal { background: white; border-radius: 12px; width: 100%; max-width: 540px; box-shadow: 0 24px 48px rgba(0,0,0,.22); border-top: 5px solid var(--brand); position: relative; }
+    .modal-head { color: var(--brand-dark); padding: 12px 18px; font-weight: 800; font-size: 15.5px; display: flex; justify-content: space-between; align-items: center; cursor: move; user-select: none; border-bottom: 1px solid var(--line); background: var(--brand-soft); border-radius: 7px 7px 0 0; }
+    .modal-head::before { content: '⠿'; color: var(--brand-border); margin-right: 8px; font-size: 14px; }
+    .modal-head > span { flex: 1; }
+    .modal-head .x { background: transparent; border: none; color: var(--muted); font-size: 17px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+    .modal-head .x:hover { background: var(--red-light); color: var(--red); }
+    .modal-body { padding: 16px 18px 6px; }
+    .modal-foot { padding: 10px 18px 16px; display: flex; justify-content: flex-end; gap: 8px; }
+    .form-row { display: flex; align-items: center; gap: 12px; margin-bottom: 11px; position: relative; }
+    .form-row label { width: 125px; flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+    .form-row input, .form-row select, .form-row textarea { flex: 1; padding: 9px 11px; border: 1.5px solid #CBD5CF; border-radius: 8px; font-size: 14px; outline: none; font-family: inherit; min-width: 0; color: var(--ink); background: white; }
+    .form-row input::placeholder { color: #A3AFA8; font-style: italic; }
+    .form-row input:focus, .form-row select:focus, .form-row textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(15,122,69,.12); }
+    .form-row input[readonly] { background: #EEF2EF; color: var(--ink-2); }
+    .qty-wrap { flex: 1; display: flex; gap: 4px; min-width: 0; }
+    .qty-wrap input { text-align: center; font-weight: 700; width: 0; }
+    .qty-wrap input::-webkit-inner-spin-button, .qty-wrap input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .qty-wrap input[type=number] { -moz-appearance: textfield; }
+    .qty-wrap button { width: 38px; flex-shrink: 0; border: 1.5px solid var(--brand-border); border-radius: 8px; background: var(--brand-soft); font-size: 13px; cursor: pointer; color: var(--brand-dark); }
+    .info-box { background: var(--amber-light); border: 1px solid #F1D49A; border-radius: 8px; padding: 7px 10px; font-size: 13px; margin: -4px 0 11px 137px; color: var(--amber-dark); font-weight: 600; }
+    .msg { display: none; padding: 9px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+    .msg.err { display: block; background: var(--red-light); color: var(--red); border: 1px solid #F3C1C1; border-left: 4px solid var(--red); }
+    .msg.ok { display: block; background: var(--brand-soft); color: var(--brand-dark); border: 1px solid var(--brand-border); border-left: 4px solid var(--brand); }
+    .mf-head { background: var(--brand-soft); border: 1px solid var(--brand-border); border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; font-size: 13px; }
+    .mf-head b { font-size: 15px; color: var(--brand-dark); }
+
+    /* Danh sách gợi ý MF (tô màu Mới / Cũ) */
+    .suggest { position: absolute; left: 137px; right: 0; top: 100%; margin-top: 3px; background: white; border: 1.5px solid var(--brand-border); border-radius: 8px; box-shadow: 0 10px 24px rgba(0,0,0,.14); max-height: 260px; overflow-y: auto; z-index: 70; display: none; }
+    .suggest.show { display: block; }
+    .sg-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; cursor: pointer; border-left: 4px solid transparent; font-size: 13px; }
+    .sg-item > * { white-space: nowrap; }
+    .sg-item b { font-size: 13.5px; flex-shrink: 0; }
+    .sg-item > small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .sg-item .sg-right small { color: var(--muted); }
+    .sg-item .emp-chip { margin: 0; }
+    .sg-item.new { border-left-color: var(--brand); }
+    .sg-item.old { border-left-color: #B8C2BC; background: var(--old-bg); color: var(--old); }
+    .sg-item.old b { text-decoration: line-through; }
+    .sg-item.active, .sg-item:hover { background: #FFF7DD; }
+    .sg-item .sg-right { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+    .sg-empty { padding: 10px; color: var(--muted); font-style: italic; font-size: 13px; }
+
+    /* ==== KHÓA TRANG ==== */
+    .lock-area { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+    .lock-btn { padding: 5px 11px; font-size: 12.5px; }
+    .lock-badge { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px; }
+    .lock-badge.locked { background: #FFF6E5; color: var(--amber-dark); border: 1px solid #F1D49A; }
+    .lock-badge.open { background: var(--brand-light); color: var(--brand-dark); border: 1px solid var(--brand-border); }
+    body.is-locked .act-write .btn { filter: grayscale(.85); opacity: .5; }
+    body.is-locked .act-write .btn:hover { transform: none; }
+    .pw-input { letter-spacing: 2px; }
+    .remember { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 2px 0 6px; cursor: pointer; }
+    .remember input { width: 16px; height: 16px; accent-color: var(--brand); }
+    body.need-login .container > *:not(.brand-head) { filter: blur(3px); pointer-events: none; user-select: none; }
+    /* Ô nhập mã MF (tìm kiếm, mượn / trả, thêm / sửa MF): chữ và con trỏ căn giữa */
+    .ver-flow { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+    .ver-old { background: #E4E8E6; color: #5F6B65; padding: 2px 9px; border-radius: 6px; text-decoration: line-through; }
+    .ver-new { background: var(--brand); color: white; padding: 2px 9px; border-radius: 6px; }
+    .ver-arrow { color: var(--brand); font-size: 15px; }
+    .how-tag { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: #F4F6F5; color: var(--ink-2); }
+    .how-tag.edit { background: var(--blue-light); color: var(--blue-dark); border-color: #C7DBF7; }
+    .how-tag.new { background: var(--brand-light); color: var(--brand-dark); border-color: var(--brand-border); }
+    .ink-badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 6px; white-space: nowrap; }
+    .ink-badge.k-new { background: #EAF2FD; color: var(--blue-dark); }
+    .ink-badge.k-use { background: var(--brand); color: white; }
+    .ink-badge.k-wait { background: var(--amber-light); color: var(--amber-dark); border: 1px solid #F1D49A; }
+    .ink-badge.k-ref { background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; }
+    .ink-badge.k-done { background: #E4E8E6; color: #6B7570; }
+    .prog { display: inline-block; width: 90px; height: 8px; background: #E4E8E6; border-radius: 6px; overflow: hidden; vertical-align: middle; }
+    .prog > span { display: block; height: 100%; border-radius: 6px; background: var(--brand); }
+    .prog.warn > span { background: var(--amber); } .prog.over > span { background: var(--red); }
+    .prog-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .prog-cell small { font-size: 11.5px; color: var(--ink-2); }
+    .prog-cell.active .prog { width: 110px; height: 10px; }
+    #hintLine .prog { width: 140px; height: 10px; margin: 0 4px; }
+    .lv-ok { color: var(--brand-dark); } .lv-warn { color: var(--amber-dark); } .lv-over { color: var(--red); }
+    .phase-tag { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+    .phase-tag.p1 { background: var(--brand-light); color: var(--brand-dark); }
+    .phase-tag.p2 { background: #E0F2FE; color: #0369A1; }
+    .job-kind { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+    .type-tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; text-decoration: none !important; white-space: nowrap; }
+    td > .type-tag:first-child { margin-left: 0; }
+    .type-tag.off { background: #EEF2EF; color: var(--ink-2); border: 1px solid #D5DDD8; }
+    .type-tag.proto { background: #F1EAFE; color: #6B35C9; border: 1px solid #D7C6F7; }
+    .type-tag.tam { background: var(--amber-light); color: var(--amber-dark); border: 1px solid #F1D49A; }
+    .stat-view { flex-wrap: wrap; }
+    .how-tag.reissue { background: var(--amber-light); color: var(--amber-dark); border-color: #F1D49A; }
+    .stat-view { flex: 1; min-height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1.5px dashed #CBD5CF; border-radius: 8px; padding: 6px 10px; background: #F8FAF9; font-size: 13px; text-align: center; }
+    .stat-view.is-new { border-color: var(--brand-border); background: var(--brand-soft); }
+    .stat-view.is-old { background: var(--old-bg); }
+    .th-group { border-bottom: 1px solid var(--brand-border); }
+    .th-sub { font-size: 11.5px; padding: 6px 4px; }
+    .vd { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; font-size: 13px; }
+    .vd-old { color: #6B7570; background: #E9ECEA; border-radius: 5px; padding: 1px 6px; }
+    .vd-new { color: white; background: var(--brand); border-radius: 5px; padding: 1px 6px; }
+    .vd .zero { opacity: .35; }
+    .vd-ar { color: var(--brand); font-size: 11px; }
+    /* Popup: ô Version, ngày hiệu lực, ngày mượn/trả, ngày cập nhật → căn giữa */
+    #mfVer, #mfDate, #logDate, #mfVerDate, #verDate, #logDept { text-align: center; font-weight: 600; }
+    #logDept { font-weight: 800; color: var(--brand-dark); letter-spacing: .5px; }
+    /* Popup: mọi ô chọn (bộ phận, trạng thái, hành động, người mượn...) và các ô thông tin Mới / Cũ → căn giữa */
+    .modal select { text-align: center; text-align-last: center; font-weight: 600; }
+    .modal select option { text-align: left; }
+    .modal .info-box, .modal .mf-head { text-align: center; }
+    .modal .stat-view small { text-align: center; }
+    #mfDate::-webkit-datetime-edit, #logDate::-webkit-datetime-edit, #mfVerDate::-webkit-datetime-edit, #verDate::-webkit-datetime-edit { display: inline-flex; justify-content: center; width: 100%; }
+    #mfDate::-webkit-datetime-edit-fields-wrapper, #logDate::-webkit-datetime-edit-fields-wrapper, #mfVerDate::-webkit-datetime-edit-fields-wrapper, #verDate::-webkit-datetime-edit-fields-wrapper { margin: 0 auto; }
+    #logMf, #mfCode { text-align: center; font-weight: 700; font-size: 15px; }
+    /* MF đã chọn: hiển thị giống dòng gợi ý (mã đậm, phiên bản · ngày, nhãn Mới / Cũ) phủ lên ô nhập */
+    .mf-picked { position: absolute; left: 137px; right: 0; top: 0; bottom: 0; display: none; align-items: center; justify-content: center; gap: 10px;
+        background: white; border: 1.5px solid var(--brand); border-left: 5px solid var(--brand); border-radius: 8px; cursor: text; padding: 0 12px; white-space: nowrap; overflow: hidden; }
+    .mf-picked.show { display: flex; }
+    .mf-picked b { font-size: 15.5px; color: var(--ink); }
+    .mf-picked small { color: var(--muted); font-size: 12.5px; }
+    .mf-picked .tag-new, .mf-picked .tag-old { margin-left: 0; }
+    .mf-picked.old { background: var(--old-bg); border-color: #B8C2BC; }
+    .mf-picked.old b { color: var(--old); text-decoration: line-through; }
+    .mf-picked:hover { box-shadow: 0 0 0 3px rgba(15,122,69,.12); }
+    @media (max-width: 640px) { .mf-picked { display: none !important; } }
+    #logMf::placeholder, #mfCode::placeholder, .search-box::placeholder { text-align: center; }
+
+    #loading { position: fixed; inset: 0; background: rgba(255,255,255,.55); display: none; align-items: center; justify-content: center; z-index: 100; font-weight: 700; color: var(--brand-dark); font-size: 15px; }
+    #loading.show { display: flex; }
+    #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--brand-dark); color: white; padding: 11px 18px; border-radius: 9px; font-weight: 600; font-size: 13.5px; display: none; z-index: 120; box-shadow: 0 8px 20px rgba(0,0,0,.2); max-width: 90vw; text-align: center; }
+    #toast.err { background: var(--red); }
+
+    @media (max-width: 640px) {
+        body { padding: 6px; } .container { padding: 12px; }
+        .brand-name { font-size: 22px; }
+        .form-row { flex-direction: column; align-items: stretch; gap: 4px; }
+        .form-row label { width: auto; }
+        .info-box { margin-left: 0; } .suggest { left: 0; }
+        .mode-btn { padding: 9px 10px; font-size: 13px; }
+    }
+</style>
+
+</head>
+<body class="is-locked">
+<div class="container">
+    <div class="brand-head">
+        <div class="brand-logo"><span class="brand-name">EXXELIA</span><span class="brand-sub">VIETNAM</span></div>
+        <div class="brand-right">
+            <div class="brand-app">QUẢN LÝ MF · DOCUFACTORY</div>
+            <div id="lblUpdateTime" class="update-time">⏳ Đang tải dữ liệu...</div>
+            <div class="lock-area">
+                <span id="lockBadge" class="lock-badge locked">🔒 Chưa đăng nhập</span>
+                <button id="btnLock" class="btn btn-green lock-btn" onclick="toggleLock()">🔓 Đăng nhập</button>
+                <button id="btnChangePw" class="btn btn-light lock-btn" onclick="openPwModal()" style="display:none;">🔑 Đổi mật khẩu</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="mode-bar">
+        <button id="tab-OVERVIEW" class="mode-btn active" onclick="switchMode('OVERVIEW')">📊 TỔNG QUAN</button>
+        <button id="tab-HISTORY" class="mode-btn" onclick="switchMode('HISTORY')">📜 MƯỢN / TRẢ</button>
+        <button id="tab-STOCK" class="mode-btn" onclick="switchMode('STOCK')">📦 ĐANG GIỮ</button>
+        <button id="tab-VERSION" class="mode-btn" onclick="switchMode('VERSION')">🔄 CẬP NHẬT MF</button>
+        <button id="tab-INK" class="mode-btn" onclick="switchMode('INK')">🖨️ MỰC IN</button>
+        <button id="tab-EMP" class="mode-btn" onclick="switchMode('EMP')">👷 NHÂN VIÊN</button>
+        <button id="tab-AUDIT" class="mode-btn" onclick="switchMode('AUDIT')">🕘 NHẬT KÝ HỆ THỐNG</button>
+    </div>
+    <!-- 1 thanh chọn bộ phận DÙNG CHUNG cho mọi trang (tạo động theo danh sách bộ phận) -->
+    <div id="deptBar" class="dept-bar"></div>
+
+    <div id="deptTitle" class="dept-title"></div>
+
+    <div class="toolbar-row" id="toolbarRow" style="display:none;">
+        <!-- Ô tìm kiếm: luôn đứng đầu, giống nhau ở mọi trang -->
+        <div class="search-container">
+            <input type="text" id="txtSearch" class="search-box" placeholder="🔍 Tìm..." oninput="onSearch()">
+            <button id="btnClearSearch" class="clear-btn" onclick="clearSearch()">✖</button>
+        </div>
+        <!-- Nút thao tác theo từng tab -->
+        <div id="actOVERVIEW" class="grp act-write">
+            <button class="btn btn-green" onclick="openMfModal()">➕ Thêm MF</button>
+            <button class="btn btn-navy sel-need" onclick="openMfModal(selected)">✏️ Sửa MF</button>
+            <button class="btn btn-amber sel-need" onclick="openAdjModal()">🔢 Số lượng</button>
+            <button class="btn btn-red sel-need" onclick="deleteSelectedMf()">🗑️ Xóa</button>
+        </div>
+        <div id="actHISTORY" class="grp act-write">
+            <button class="btn btn-blue" onclick="openLogModal('Mượn')">📥 Mượn</button>
+            <button class="btn btn-green" onclick="openLogModal('Trả')">📤 Trả</button>
+            <button class="btn btn-navy sel-need" onclick="openLogModal(null, selected)">✏️ Sửa</button>
+            <button class="btn btn-light sel-need" onclick="moveSelected(-1)" title="Đưa dòng đang chọn lên trên (phím tắt Alt + ↑)">⬆ Lên</button>
+            <button class="btn btn-light sel-need" onclick="moveSelected(1)" title="Đưa dòng đang chọn xuống dưới (phím tắt Alt + ↓)">⬇ Xuống</button>
+            <button class="btn btn-red sel-need" onclick="deleteSelectedLog()">🗑️ Xóa</button>
+        </div>
+        <div id="actINKSETS" class="grp act-write">
+            <button class="btn btn-green" onclick="openInkModal()">➕ Thêm bộ mực</button>
+            <button class="btn btn-blue sel-need" onclick="inkStep('START')" title="Bắt đầu dùng bộ mực mới, hoặc bộ đã bơm">▶️ Dùng</button>
+            <button class="btn btn-amber sel-need" onclick="inkStep('EMPTY')" title="Báo hết bộ đang dùng (hoặc bỏ hẳn bộ không dùng nữa)">⛔ Hết</button>
+            <button class="btn btn-blue sel-need" onclick="inkStep('REFILL')" title="Bộ hết lần mới đã bơm xong">💧 Đã bơm</button>
+            <button class="btn btn-navy sel-need" onclick="openInkModal(selected)">✏️ Sửa</button>
+            <button class="btn btn-red sel-need" onclick="deleteSelectedInk()">🗑️ Xóa</button>
+            <button class="btn btn-light" onclick="openInkCfg()" title="Số trang dự kiến của lần mới / lần bơm và ngưỡng cảnh báo">⚙️ Định mức</button>
+        </div>
+        <div id="actINKJOBS" class="grp act-write">
+            <button class="btn btn-green" onclick="openJobModal()">➕ Thêm lần in</button>
+            <button class="btn btn-navy sel-need" onclick="openJobModal(selected)">✏️ Sửa</button>
+            <button class="btn btn-red sel-need" onclick="deleteSelectedJob()">🗑️ Xóa</button>
+        </div>
+        <div id="actVERSION" class="grp act-write">
+            <button class="btn btn-navy sel-need" onclick="openVerNoteModal(selected)">✏️ Sửa ngày / ghi chú</button>
+            <button class="btn btn-red sel-need" onclick="deleteSelectedVer()">🗑️ Xóa</button>
+            <button id="btnSeedVer" class="btn btn-amber" onclick="seedVer()" title="Thêm các lần đổi version còn thiếu từ các MF cùng mã đang có (chạy lại được, không ghi trùng)">📥 Bổ sung từ dữ liệu cũ</button>
+        </div>
+        <div id="actEMP" class="grp act-write">
+            <button class="btn btn-green" onclick="openEmpModal()">➕ Thêm NV</button>
+            <button class="btn btn-navy sel-need" onclick="openEmpModal(selected)">✏️ Sửa</button>
+            <button class="btn btn-red sel-need" onclick="deleteSelectedEmp()">🗑️ Xóa</button>
+        </div>
+
+
+        <button id="btnToggle" class="btn btn-light on" onclick="toggleMeta()">👁️ Ẩn Ver & Date</button>
+        <button class="btn btn-green" onclick="exportExcel()">📊 Xuất Excel</button>
+
+        <!-- Dòng riêng: lọc khoảng ngày (chỉ trang Mượn/Trả, Cập nhật MF) -->
+        <div class="filter-line" id="filterLine">
+            <div id="inkSub" class="segmented">
+                <button id="subSETS" class="seg-btn on-all" onclick="setInkSub('SETS')">🧴 Bộ mực</button>
+                <button id="subJOBS" class="seg-btn" onclick="setInkSub('JOBS')">📄 Nhật ký in</button>
+            </div>
+            <button id="btnSort" class="btn btn-light" onclick="toggleSort()">⇅ Mới nhất trước</button>
+            <div id="filterAction" class="segmented">
+                <button id="fALL" class="seg-btn on-all" onclick="setActionFilter('ALL')">📋 Tất cả</button>
+                <button id="fMượn" class="seg-btn" onclick="setActionFilter('Mượn')">📥 Mượn</button>
+                <button id="fTrả" class="seg-btn" onclick="setActionFilter('Trả')">📤 Trả</button>
+            </div>
+            <div id="dateGroup" class="date-range">
+                <span class="dr-label">📅 Từ ngày</span>
+                <input type="date" id="filterFrom" class="date-input" onchange="onDateRange()">
+                <span class="dr-label">đến</span>
+                <input type="date" id="filterTo" class="date-input" onchange="onDateRange()">
+                <button class="btn btn-light dr-quick" onclick="quickRange(0)" title="Chỉ hôm nay">Hôm nay</button>
+                <button class="btn btn-light dr-quick" onclick="quickRange(6)" title="7 ngày gần nhất">7 ngày</button>
+                <button class="btn btn-light dr-quick" onclick="quickRange(29)" title="30 ngày gần nhất">30 ngày</button>
+                <button class="clear-date-btn" onclick="clearDateRange()" title="Bỏ lọc ngày">✖</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="hintLine" class="hint"></div>
+    <div id="paginationBar" class="pagination-bar"></div>
+    <div class="table-responsive">
+        <table><thead id="tableHead"></thead><tbody id="gridBody"></tbody></table>
+    </div>
+    <div id="paginationBar2" class="pagination-bar" style="margin-top:10px;"></div>
+</div>
+
+<!-- ============ POPUP MF ============ -->
+<div id="mdMf" class="modal-bg"><div class="modal">
+    <div class="modal-head"><span id="mfTitle">Thêm MF</span><button class="x" onclick="closeModal('mdMf')">✖</button></div>
+    <div class="modal-body">
+        <div id="mfMsg" class="msg"></div>
+        <div class="form-row"><label>Mã MF *</label><input id="mfCode" autocomplete="off"></div>
+        <div class="form-row"><label>Loại MF</label><select id="mfType" onchange="onMfVerInput()" title="Chỉ MF Chính thức mới ghi vào trang Cập nhật MF khi đổi phiên bản">
+            <option>Chính thức</option><option>Prototype</option><option>Tạm</option></select></div>
+        <div class="form-row"><label>Version</label><input id="mfVer" autocomplete="off" oninput="onMfVerInput()"></div>
+        <div class="form-row"><label>Ngày hiệu lực</label><input id="mfDate" type="date" oninput="onMfVerInput()" onchange="onMfVerInput()"></div>
+        <div class="form-row" id="mfTotalRow"><label>Số bản in</label>
+            <div class="qty-wrap"><button type="button" onclick="step('mfTotal',-1,0)">▼</button><input id="mfTotal" type="number" min="0" value="0" oninput="updPrintInfo()"><button type="button" onclick="step('mfTotal',1,0)">▲</button></div></div>
+        <div class="form-row"><label>📄 Số trang / bản</label>
+            <div class="qty-wrap"><button type="button" onclick="step('mfPages',-1,0); onMfVerInput()">▼</button><input id="mfPages" type="number" min="0" value="0" oninput="onMfVerInput()"><button type="button" onclick="step('mfPages',1,0); onMfVerInput()">▲</button></div></div>
+        <div class="form-row print-upd" id="mfUpdCopiesRow" style="display:none;"><label>🖨️ Số bản cần cập nhật</label>
+            <div class="qty-wrap"><button type="button" onclick="step('mfUpdCopies',-1,0); updPrintInfo()">▼</button><input id="mfUpdCopies" type="number" min="0" value="0" oninput="updPrintInfo()"><button type="button" onclick="step('mfUpdCopies',1,0); updPrintInfo()">▲</button></div></div>
+        <div class="form-row print-upd" id="mfUpdPagesRow" style="display:none;"><label>🖨️ Số trang cập nhật</label>
+            <div class="qty-wrap"><button type="button" onclick="step('mfUpdPages',-1,0); updPrintInfo()">▼</button><input id="mfUpdPages" type="number" min="0" value="0" oninput="updPrintInfo()"><button type="button" onclick="step('mfUpdPages',1,0); updPrintInfo()">▲</button></div></div>
+        <div id="mfPrintInfo" class="info-box" style="display:none;"></div>
+        <div class="form-row"><label>Trạng thái</label><div id="mfStatView" class="stat-view" title="Tự động: trong cùng mã MF, bản có ngày hiệu lực mới nhất là Mới, các bản khác là Cũ"></div></div>
+        <div class="form-row ver-extra" id="mfVerDateRow" style="display:none;"><label>🔄 Ngày cập nhật</label><input id="mfVerDate" type="date" title="Ngày lên version (chọn ngày cũ nếu cập nhật bù)"></div>
+        <div class="form-row ver-extra" id="mfVerNoteRow" style="display:none;"><label>🔄 Lý do đổi version</label><input id="mfVerNote" autocomplete="off" placeholder="VD: số ECN, nội dung thay đổi... (ghi vào trang Cập nhật MF)"></div>
+        <div class="form-row"><label>PO áp dụng</label><input id="mfPo" autocomplete="off" placeholder="PO bắt đầu áp dụng MF này"></div>
+        <div class="form-row"><label>📁 File PDF</label><input id="mfPdf" autocomplete="off" placeholder="VD: \\server\MF\500-5605.pdf hoặc D:\MF\500-5605.pdf"></div>
+        <div class="form-row"><label>📧 Link email</label><input id="mfLink" placeholder="Link email / thông tin cập nhật MF"></div>
+        <div class="form-row"><label>Ghi chú</label><input id="mfNote"></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdMf')">Đóng</button><button class="btn btn-green" onclick="submitMf()">💾 Lưu</button></div>
+</div></div>
+
+<!-- ============ POPUP ĐIỀU CHỈNH SỐ LƯỢNG ============ -->
+<div id="mdAdj" class="modal-bg"><div class="modal">
+    <div class="modal-head"><span>🔢 Điều chỉnh số lượng bản</span><button class="x" onclick="closeModal('mdAdj')">✖</button></div>
+    <div class="modal-body">
+        <div id="adjMsg" class="msg"></div>
+        <div id="adjHead" class="mf-head"></div>
+        <div class="form-row"><label>Loại</label><select id="adjType" onchange="adjInfo()">
+            <option value="IN_THEM">🖨️ In thêm (tăng tổng bản)</option>
+            <option value="HUY">🗑️ Hủy bản (giảm tổng bản)</option>
+            <option value="MAT">⚠️ Báo mất</option>
+            <option value="TIM_LAI">🔎 Tìm lại bản mất</option>
+            <option value="DU">➕ Báo dư</option>
+            <option value="BO_DU">➖ Bỏ bản dư</option>
+        </select></div>
+        <div class="form-row"><label>Số lượng</label>
+            <div class="qty-wrap"><button type="button" onclick="step('adjQty',-1,1)">▼</button><input id="adjQty" type="number" min="1" value="1" oninput="adjInfo()"><button type="button" onclick="step('adjQty',1,1)">▲</button></div></div>
+        <div class="form-row" id="adjPagesRow"><label>📄 Số trang / bản</label>
+            <div class="qty-wrap"><button type="button" onclick="step('adjPages',-1,0); adjInfo()">▼</button><input id="adjPages" type="number" min="0" value="0" oninput="adjInfo()"><button type="button" onclick="step('adjPages',1,0); adjInfo()">▲</button></div></div>
+        <div id="adjPrintInfo" class="info-box" style="display:none;"></div>
+        <div class="form-row"><label>Ghi chú</label><input id="adjNote" placeholder="Lý do..."></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdAdj')">Đóng</button><button class="btn btn-amber" onclick="submitAdj()">💾 Lưu</button></div>
+</div></div>
+
+<!-- ============ POPUP MƯỢN / TRẢ ============ -->
+<div id="mdLog" class="modal-bg"><div class="modal">
+    <div class="modal-head"><span id="logTitle">Mượn MF</span><button class="x" onclick="closeModal('mdLog')">✖</button></div>
+    <div class="modal-body">
+        <div id="logMsg" class="msg"></div>
+        <div class="form-row"><label>Bộ phận</label><input id="logDept" readonly></div>
+        <div class="form-row" id="logActionRow"><label>Hành động</label><select id="logAction" onchange="refreshMfList(); updateLogInfo();"><option>Mượn</option><option>Trả</option></select></div>
+        <div class="form-row"><label>Ngày</label><input id="logDate" type="date"></div>
+        <div class="form-row"><label>Mã MF *</label><input id="logMf" autocomplete="off" placeholder="Gõ để tìm mã MF...">
+            <div id="mfPicked" class="mf-picked" title="Bấm để đổi MF khác"></div>
+            <div id="mfSuggest" class="suggest"></div></div>
+        <div id="logInfo" class="info-box" style="display:none;"></div>
+        <div class="form-row"><label>Người mượn/trả *</label><select id="logEmp"></select></div>
+        <div class="form-row"><label>Số lượng</label>
+            <div class="qty-wrap"><button type="button" onclick="step('logQty',-1,1)">▼</button><input id="logQty" type="number" min="1" value="1"><button type="button" onclick="step('logQty',1,1)">▲</button></div></div>
+        <div class="form-row"><label>Ghi chú</label><input id="logNote"></div>
+        <div class="form-row"><label>Link file scan</label><input id="logLink" placeholder="Link PDF phiếu mượn/trả đã scan"></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdLog')">Đóng</button><button class="btn btn-green" onclick="submitLog()">💾 Lưu</button></div>
+</div></div>
+
+<!-- ============ POPUP NHÂN VIÊN ============ -->
+<div id="mdEmp" class="modal-bg"><div class="modal">
+    <div class="modal-head"><span id="empTitle">Thêm nhân viên</span><button class="x" onclick="closeModal('mdEmp')">✖</button></div>
+    <div class="modal-body">
+        <div id="empMsg" class="msg"></div>
+        <div class="form-row"><label>Mã NV *</label><input id="empCode" autocomplete="off"></div>
+        <div class="form-row"><label>Tên NV *</label><input id="empName" autocomplete="off"></div>
+        <div class="form-row"><label>Bộ phận</label><select id="empDept"></select></div>
+        <div class="form-row"><label>Trạng thái</label><select id="empStatus"><option>Đang làm</option><option>Nghỉ</option></select></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdEmp')">Đóng</button><button class="btn btn-green" onclick="submitEmp()">💾 Lưu</button></div>
+</div></div>
+
+<!-- ============ POPUP MỞ KHÓA ============ -->
+<div id="mdUnlock" class="modal-bg"><div class="modal" style="max-width:420px;">
+    <div class="modal-head"><span id="unlockTitle">🔓 Đăng nhập</span><button class="x" id="unlockX" onclick="closeModal('mdUnlock')">✖</button></div>
+    <div class="modal-body">
+        <div id="unlockMsg" class="msg"></div>
+        <div class="form-row"><label id="unlockLabel">Mật khẩu</label><input id="unlockPw" type="password" class="pw-input" autocomplete="current-password"></div>
+        <div class="form-row" id="unlockPw2Row" style="display:none;"><label>Nhập lại</label><input id="unlockPw2" type="password" class="pw-input" autocomplete="new-password"></div>
+        <label class="remember"><input type="checkbox" id="unlockRemember"> Ghi nhớ trên máy này (30 ngày)</label>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" id="unlockClose" onclick="closeModal('mdUnlock')">Đóng</button><button class="btn btn-green" id="unlockBtn" onclick="submitUnlock()">🔓 Mở khóa</button></div>
+</div></div>
+
+<div id="mdPw" class="modal-bg"><div class="modal" style="max-width:420px;">
+    <div class="modal-head"><span>🔑 Đổi mật khẩu</span><button class="x" onclick="closeModal('mdPw')">✖</button></div>
+    <div class="modal-body">
+        <div id="pwMsg" class="msg"></div>
+        <div class="form-row"><label>Mật khẩu hiện tại</label><input id="pwOld" type="password" class="pw-input" autocomplete="current-password"></div>
+        <div class="form-row"><label>Mật khẩu mới</label><input id="pwNew" type="password" class="pw-input" autocomplete="new-password"></div>
+        <div class="form-row"><label>Nhập lại mới</label><input id="pwNew2" type="password" class="pw-input" autocomplete="new-password"></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdPw')">Đóng</button><button class="btn btn-green" onclick="submitPw()">💾 Lưu</button></div>
+</div></div>
+
+<!-- ============ POPUP GHI CHÚ CẬP NHẬT MF ============ -->
+<div id="mdVer" class="modal-bg"><div class="modal" style="max-width:480px;">
+    <div class="modal-head"><span>✏️ Sửa ngày / ghi chú cập nhật MF</span><button class="x" onclick="closeModal('mdVer')">✖</button></div>
+    <div class="modal-body">
+        <div id="verMsg" class="msg"></div>
+        <div id="verHead" class="mf-head"></div>
+        <div class="form-row"><label>Ngày cập nhật</label><input id="verDate" type="date"></div>
+        <div class="form-row"><label>Ghi chú</label><input id="verNote" autocomplete="off" placeholder="VD: số ECN, nội dung thay đổi..."></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdVer')">Đóng</button><button class="btn btn-green" onclick="submitVerNote()">💾 Lưu</button></div>
+</div></div>
+
+<!-- ============ POPUP BỘ MỰC ============ -->
+<div id="mdInk" class="modal-bg"><div class="modal">
+    <div class="modal-head"><span id="inkTitle">➕ Thêm bộ mực</span><button class="x" onclick="closeModal('mdInk')">✖</button></div>
+    <div class="modal-body">
+        <div id="inkMsg" class="msg"></div>
+        <div class="form-row"><label>Mã mực *</label><input id="inkCode" autocomplete="off" placeholder="Tự cấp mã tăng dần (MUC-001, MUC-002...)"></div>
+        <div class="form-row"><label>Ngày nhập</label><input id="inkDateIn" type="date"></div>
+        <div id="inkDates">
+            <div class="form-row"><label>Bắt đầu lần mới</label><input id="inkStart1" type="date"></div>
+            <div class="form-row"><label>Hết lần mới</label><input id="inkEnd1" type="date"></div>
+            <div class="form-row"><label>Ngày bơm xong</label><input id="inkRefill" type="date"></div>
+            <div class="form-row"><label>Bắt đầu lần bơm</label><input id="inkStart2" type="date"></div>
+            <div class="form-row"><label>Hết lần bơm</label><input id="inkEnd2" type="date"></div>
+        </div>
+        <div class="form-row"><label>Định mức lần mới</label><input id="inkCap1" type="number" min="0" autocomplete="off"></div>
+        <div class="form-row"><label>Định mức lần bơm</label><input id="inkCap2" type="number" min="0" autocomplete="off"></div>
+        <div class="form-row"><label>Ghi chú</label><input id="inkNote" autocomplete="off"></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdInk')">Đóng</button><button class="btn btn-green" onclick="submitInk()">💾 Lưu</button></div>
+</div></div>
+
+<div id="mdInkCfg" class="modal-bg"><div class="modal" style="max-width:460px;">
+    <div class="modal-head"><span>⚙️ Định mức mực in</span><button class="x" onclick="closeModal('mdInkCfg')">✖</button></div>
+    <div class="modal-body">
+        <div id="inkCfgMsg" class="msg"></div>
+        <div class="form-row"><label>Lần mới (trang)</label><input id="cfgCap1" type="number" min="0" placeholder="Số trang 1 bộ MỚI in được"></div>
+        <div class="form-row"><label>Lần bơm (trang)</label><input id="cfgCap2" type="number" min="0" placeholder="Số trang in được sau khi BƠM"></div>
+        <div class="form-row"><label>Cảnh báo sắp hết</label><div class="qty-wrap"><input id="cfgWarn" type="number" min="1" max="100"><button type="button" disabled style="cursor:default;">%</button></div></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdInkCfg')">Đóng</button><button class="btn btn-green" onclick="submitInkCfg()">💾 Lưu</button></div>
+</div></div>
+
+<div id="mdInkAct" class="modal-bg"><div class="modal" style="max-width:440px;">
+    <div class="modal-head"><span id="inkActTitle">Bộ mực</span><button class="x" onclick="closeModal('mdInkAct')">✖</button></div>
+    <div class="modal-body">
+        <div id="inkActMsg" class="msg"></div>
+        <div id="inkActHead" class="mf-head"></div>
+        <div class="form-row"><label>Ngày</label><input id="inkActDate" type="date"></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdInkAct')">Đóng</button><button class="btn btn-green" id="inkActBtn" onclick="submitInkAct()">✔ Xác nhận</button></div>
+</div></div>
+
+<div id="mdJob" class="modal-bg"><div class="modal">
+    <div class="modal-head"><span id="jobTitle">➕ Thêm lần in</span><button class="x" onclick="closeModal('mdJob')">✖</button></div>
+    <div class="modal-body">
+        <div id="jobMsg" class="msg"></div>
+        <div class="form-row"><label>Ngày in</label><input id="jobDate" type="date"></div>
+        <div class="form-row"><label>Loại in</label><select id="jobKind"><option>In thêm</option><option>In MF mới</option><option>Cập nhật MF</option><option>In khác</option></select></div>
+        <div class="form-row"><label>Mã MF</label><input id="jobCode" autocomplete="off" placeholder="Bỏ trống nếu không phải MF" oninput="jobInfo(true)"></div>
+        <div class="form-row"><label>Số bản</label>
+            <div class="qty-wrap"><button type="button" onclick="step('jobCopies',-1,1); jobInfo()">▼</button><input id="jobCopies" type="number" min="1" value="1" oninput="jobInfo()"><button type="button" onclick="step('jobCopies',1,1); jobInfo()">▲</button></div></div>
+        <div class="form-row"><label>Trang / bản</label>
+            <div class="qty-wrap"><button type="button" onclick="step('jobPpc',-1,0); jobInfo()">▼</button><input id="jobPpc" type="number" min="0" value="0" oninput="jobInfo()"><button type="button" onclick="step('jobPpc',1,0); jobInfo()">▲</button></div></div>
+        <div id="jobInfoBox" class="info-box"></div>
+        <div class="form-row"><label>Bộ mực</label><select id="jobInk" onchange="jobInkChanged()"></select></div>
+        <div class="form-row"><label>Lần dùng</label><select id="jobPhase"><option>Mới</option><option>Bơm</option></select></div>
+        <div class="form-row"><label>Ghi chú</label><input id="jobNote" autocomplete="off"></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdJob')">Đóng</button><button class="btn btn-green" onclick="submitJob()">💾 Lưu</button></div>
+</div></div>
+
+<!-- ============ POPUP XÁC NHẬN ============ -->
+<div id="mdConfirm" class="modal-bg"><div class="modal" style="max-width:420px;">
+    <div class="modal-head" style="background:var(--red);"><span>⚠️ Xác nhận</span></div>
+    <div class="modal-body"><div id="confirmText" style="font-size:14px; line-height:1.5;"></div></div>
+    <div class="modal-foot"><button class="btn btn-gray" id="confirmNo">Hủy</button><button class="btn btn-red" id="confirmYes">Đồng ý</button></div>
+</div></div>
+
+<div id="loading">⏳ Đang xử lý...</div>
+<div id="toast"></div>
+
+<script>
+    // ================= TRẠNG THÁI =================
+    let D = { depts: [], mf: [], logs: [], emps: [], audit: [], now: '' };
+    let mfById = {}, hold = {}, empHold = {}, logsByMf = {}, mfByTriple = {};
+    let viewMode = 'OVERVIEW', currentDept = '', actionFilter = 'ALL', showMeta = true, newestFirst = true;   // Ver & Date hiện sẵn ở trang chính
+    let selected = null, currentPage = 1, lastFiltered = [];
+    let logEditId = null, logMfMap = {}, logMfList = [], mfEditId = null, empEditCode = null;
+    const PAGE_SIZE = 20;
+    const $ = id => document.getElementById(id);
+
+    // ================= TIỆN ÍCH =================
+    function esc(v) { return v === null || v === undefined ? '' : String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function fmtDate(s) { if (!s) return '---'; const p = String(s).slice(0,10).split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : s; }
+    function today() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+    // Cùng mã: bản có ngày hiệu lực MỚI NHẤT lên trên
+    const byDateDesc = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+    function cmpCode(a, b) { return a.localeCompare(b, 'vi', { numeric: true, sensitivity: 'base' }); }
+    function step(id, d, min) { const el = $(id); el.value = Math.max(min, (parseInt(el.value, 10) || 0) + d); }
+    function showLoading(on) { $('loading').classList.toggle('show', on); }
+    function toast(text, isErr) { const t = $('toast'); t.textContent = text; t.className = isErr ? 'err' : ''; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', Math.max(2500, text.length * 55)); }
+    function openModal(id) { const md = $(id).querySelector('.modal'); md.style.transform = ''; $(id).classList.add('show'); const f = $(id).querySelector('input:not([readonly]):not([type=hidden]), select'); if (f) setTimeout(() => f.focus(), 50); }
+    function closeModal(id) { $(id).classList.remove('show'); }
+    function setMsg(id, text, type) { const m = $(id); m.textContent = text || ''; m.className = 'msg' + (text ? ' ' + type : ''); }
+    ['mdMf','mdAdj','mdLog','mdEmp'].forEach(id => document.addEventListener('DOMContentLoaded', () => {
+        $(id).addEventListener('input', () => { if ($(id).querySelector('.msg.err')) setMsg($(id).querySelector('.msg').id, ''); });
+    }));
+
+    // Kéo popup qua lại bằng thanh tiêu đề
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.modal-head').forEach(head => {
+            head.addEventListener('pointerdown', e => {
+                if (e.target.closest('button')) return;
+                const md = head.closest('.modal');
+                const m = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(md.style.transform || '');
+                const ox = m ? +m[1] : 0, oy = m ? +m[2] : 0, sx = e.clientX, sy = e.clientY;
+                head.setPointerCapture(e.pointerId);
+                const move = ev => { md.style.transform = `translate(${ox + ev.clientX - sx}px, ${oy + ev.clientY - sy}px)`; };
+                const up = () => { head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); };
+                head.addEventListener('pointermove', move); head.addEventListener('pointerup', up);
+            });
+        });
+    });
+
+    function confirmBox(html) {
+        return new Promise(res => {
+            $('confirmText').innerHTML = html;
+            $('mdConfirm').classList.add('show');
+            $('confirmYes').onclick = () => { closeModal('mdConfirm'); res(true); };
+            $('confirmNo').onclick = () => { closeModal('mdConfirm'); res(false); };
+        });
+    }
+
+    async function api(fn, ...args) {
+        await flushOrder();
+        return new Promise(res => {
+            showLoading(true);
+            google.script.run
+                .withSuccessHandler(raw => {
+                    showLoading(false);
+                    let r;
+                    try { r = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { r = null; }
+                    if (!r) return res({ ok: false, msg: 'Máy chủ không trả về dữ liệu hợp lệ.' });
+                    if (r.code === 'LOCKED') { saveToken(''); setLocked(true); openUnlockModal(r.msg, true); }
+                    if (r.ok && r.data) { try { setData(r.data); if (rememberMe) localStorage.setItem('df_cache', JSON.stringify(r.data)); } catch (e) { if (!D.mf.length) showFatal('Lỗi hiển thị dữ liệu: ' + e.message); } }
+                    res(r);
+                })
+                .withFailureHandler(e => { showLoading(false); res({ ok: false, msg: (e && e.message) || String(e) }); })
+                .callWrite(authToken, fn, args);
+        });
+    }
+
+    // ================= DỮ LIỆU =================
+    function setData(data) {
+        if (!data || !Array.isArray(data.mf) || !Array.isArray(data.logs)) throw new Error('thiếu dữ liệu MF / nhật ký');
+        D = data;
+        $('toolbarRow').style.display = 'flex';
+        mfById = {}; hold = {}; empHold = {};
+        D.mf.forEach(m => mfById[m.id] = m);
+        logsByMf = {}; D.logs.forEach(l => (logsByMf[l.mfId] = logsByMf[l.mfId] || []).push(l));
+        mfByTriple = {}; D.mf.forEach(m => { const k = tripleKey(m.code, m.ver, m.date); (mfByTriple[k] = mfByTriple[k] || []).push(m.id); });
+        D.logs.forEach(l => {
+            const s = l.action === 'Trả' ? -1 : 1;
+            (hold[l.mfId] = hold[l.mfId] || {})[l.dept] = (hold[l.mfId][l.dept] || 0) + s * l.qty;
+            if (l.empCode) {
+                const a = (empHold[l.dept] = empHold[l.dept] || {});
+                const b = (a[l.mfId] = a[l.mfId] || {});
+                b[l.empCode] = (b[l.empCode] || 0) + s * l.qty;
+            }
+        });
+        if (currentDept && D.depts.indexOf(currentDept) < 0) currentDept = '';
+        $('empDept').innerHTML = D.depts.map(d => `<option>${esc(d)}</option>`).join('');
+        $('lblUpdateTime').textContent = `📅 Dữ liệu lúc: ${D.now}`;
+        // bỏ chọn nếu dòng đã bị xóa
+        if (selected && !findSelected()) selected = null;
+        renderData();
+    }
+    function findSelected() {
+        if (viewMode === 'OVERVIEW' || viewMode === 'STOCK') return mfById[selected];
+        if (viewMode === 'HISTORY') return D.logs.find(l => l.id === selected);
+        if (viewMode === 'EMP') return D.emps.find(e => e.code === selected);
+        if (viewMode === 'VERSION') return (D.verHist || []).find(v => v.id === selected);
+        if (viewMode === 'INK') return inkSub === 'SETS' ? (D.inks || []).find(k => k.code === selected) : (D.jobs || []).find(j => j.id === selected);
+        return null;
+    }
+    const deptQty = (mfId, dept) => (hold[mfId] && hold[mfId][dept]) || 0;
+    const holdingQty = mfId => Object.values(hold[mfId] || {}).reduce((s, v) => s + v, 0);
+    const cabinetQty = m => m.total + m.surplus - m.lost - holdingQty(m.id);
+    const empName = code => { const e = D.emps.find(x => x.code === code); return e ? e.name : ''; };
+    const mfText = m => m ? `${m.code}${m.ver ? ' (' + m.ver + ')' : ''}` : '(MF đã xóa)';
+
+    // ================= ĐIỀU HƯỚNG =================
+    // Thanh bộ phận dùng chung: Tổng quan có thêm "Tất cả"; các trang khác bắt buộc chọn 1 bộ phận
+    function renderDeptBar() {
+        const bar = $('deptBar');
+        // Trang không chọn bộ phận: vẫn giữ chỗ (ẩn) để thanh tiêu đề + ô tìm kiếm nằm đúng vị trí như các trang khác
+        bar.style.display = 'flex';
+        if (viewMode === 'AUDIT' || viewMode === 'VERSION' || viewMode === 'OVERVIEW' || viewMode === 'INK') {
+            bar.style.visibility = 'hidden';
+            bar.innerHTML = D.depts.map(d => `<button class="dept-btn" tabindex="-1">${esc(d)}</button>`).join('');
+            return;
+        }
+        bar.style.visibility = '';
+        if (!currentDept) currentDept = D.depts[0] || '';
+        const list = D.depts;
+        bar.innerHTML = list.map(d => `<button class="dept-btn ${d === currentDept ? 'active' : ''}" onclick="selectDept('${esc(d)}')">${d ? '⚙️ ' + esc(d) : '🏭 Tất cả'}</button>`).join('');
+    }
+    function selectDept(d) { currentDept = d; resetPage(); }
+
+    function switchMode(mode) {
+        viewMode = mode; selected = null; currentPage = 1;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        $('tab-' + mode).classList.add('active');
+        $('txtSearch').placeholder = { OVERVIEW: '🔍 Tìm mã MF / PO...', STOCK: '🔍 Tìm mã MF...', HISTORY: '🔍 Mã MF / mã NV / tên...', INK: '🔍 Mã mực / mã MF / ghi chú...', VERSION: '🔍 Mã MF / version / ghi chú...', EMP: '🔍 Mã NV / tên...', AUDIT: '🔍 Tìm trong nhật ký...' }[mode];
+        renderData();
+    }
+    function resetPage() { currentPage = 1; selected = null; renderData(); }
+    function onSearch() { $('btnClearSearch').style.display = $('txtSearch').value ? 'block' : 'none'; resetPage(); }
+    function clearSearch() { $('txtSearch').value = ''; onSearch(); $('txtSearch').focus(); }
+    function setActionFilter(a) {
+        actionFilter = a;
+        ['ALL','Mượn','Trả'].forEach(x => $('f' + x).className = 'seg-btn');
+        $('f' + a).classList.add(a === 'ALL' ? 'on-all' : a === 'Mượn' ? 'on-borrow' : 'on-return');
+        resetPage();
+    }
+    // ===== Lọc khoảng ngày (Từ ngày ... đến ...) =====
+    function onDateRange() {
+        const f = $('filterFrom'), t = $('filterTo');
+        if (f.value && t.value && f.value > t.value) { const x = f.value; f.value = t.value; t.value = x; } // nhập ngược thì tự đổi chỗ
+        resetPage();
+    }
+    function quickRange(days) {
+        const end = today(), d = new Date(end + 'T00:00:00');
+        d.setDate(d.getDate() - days);
+        const pad = n => String(n).padStart(2, '0');
+        $('filterFrom').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        $('filterTo').value = end;
+        resetPage();
+    }
+    function clearDateRange() { $('filterFrom').value = ''; $('filterTo').value = ''; resetPage(); }
+
+    function toggleSort() { newestFirst = !newestFirst; $('btnSort').textContent = newestFirst ? '⇅ Mới nhất trước' : '⇅ Cũ nhất trước'; renderData(); }
+    function toggleMeta() { showMeta = !showMeta; $('btnToggle').textContent = showMeta ? '👁️ Ẩn Ver & Date' : '👁️ Ver & Date'; $('btnToggle').classList.toggle('on', showMeta); renderData(); }
+    function goToPage(p) { currentPage = p; renderData(); }
+
+    // click chọn dòng / double-click để sửa
+    document.addEventListener('DOMContentLoaded', () => {
+        $('gridBody').addEventListener('click', e => {
+            if (e.target.closest('a')) return;
+            const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+            selected = tr.dataset.id;
+            document.querySelectorAll('#gridBody tr.selected').forEach(x => x.classList.remove('selected'));
+            tr.classList.add('selected');
+            updateSelButtons();
+        });
+        $('gridBody').addEventListener('dblclick', e => {
+            const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+            selected = tr.dataset.id;
+            if (!isUnlocked && ['OVERVIEW','HISTORY','EMP','VERSION','INK'].includes(viewMode)) return openUnlockModal();
+            if (viewMode === 'OVERVIEW') openMfModal(selected);
+            else if (viewMode === 'HISTORY') openLogModal(null, selected);
+            else if (viewMode === 'EMP') openEmpModal(selected);
+            else if (viewMode === 'VERSION') openVerNoteModal(selected);
+            else if (viewMode === 'INK') inkSub === 'SETS' ? openInkModal(selected) : openJobModal(selected);
+        });
+    });
+    // ================= KHÓA / MỞ KHÓA =================
+    let authToken = '', isUnlocked = false, hasPw = true, lastActive = Date.now();
+    const IDLE_LOCK_MIN = 30;    // không thao tác 30 phút thì tự khóa lại
+    let rememberMe = false, loginForced = false;
+    try { authToken = localStorage.getItem('df_token') || ''; rememberMe = !!authToken; if (!authToken) authToken = sessionStorage.getItem('df_token') || ''; } catch (e) {}
+    // Ghi nhớ → lưu ở localStorage (còn khi tắt trình duyệt, 30 ngày); không → sessionStorage (đóng tab là mất)
+    function saveToken(t, remember) {
+        authToken = t || '';
+        if (remember !== undefined) rememberMe = !!remember;
+        try {
+            localStorage.removeItem('df_token'); sessionStorage.removeItem('df_token');
+            if (t) (rememberMe ? localStorage : sessionStorage).setItem('df_token', t);
+            else localStorage.removeItem('df_cache');
+        } catch (e) {}
+    }
+    function setLocked(locked) {
+        isUnlocked = !locked;
+        if (locked) saveToken('');
+        document.body.classList.toggle('is-locked', locked);
+        $('lockBadge').className = 'lock-badge ' + (locked ? 'locked' : 'open');
+        $('lockBadge').textContent = locked ? '🔒 Chưa đăng nhập' : (rememberMe ? '🔓 Đã đăng nhập (ghi nhớ)' : '🔓 Đã đăng nhập');
+        $('btnLock').textContent = locked ? '🔓 Đăng nhập' : '🔒 Đăng xuất';
+        $('btnLock').className = 'btn lock-btn ' + (locked ? 'btn-green' : 'btn-amber');
+        $('btnChangePw').style.display = locked ? 'none' : '';
+        if (locked) document.querySelectorAll('.modal-bg.show').forEach(m => { if (!['mdUnlock','mdConfirm'].includes(m.id)) m.classList.remove('show'); });
+    }
+    // Đăng xuất: hủy vé trên máy chủ, xóa vé + dữ liệu lưu tạm trên máy, quay về màn hình đăng nhập
+    function toggleLock() {
+        if (!isUnlocked) return openUnlockModal(null, loginForced);
+        const t = authToken; saveToken('');
+        const done = () => location.reload();
+        google.script.run.withSuccessHandler(done).withFailureHandler(done).lockNow(t);
+        setTimeout(done, 4000);
+    }
+    function openUnlockModal(msg, forced) {
+        const first = !hasPw;
+        loginForced = !!forced;
+        // Bắt buộc đăng nhập (chưa có vé): không cho đóng popup, làm mờ nội dung phía sau
+        $('unlockX').style.display = forced ? 'none' : ''; $('unlockClose').style.display = forced ? 'none' : '';
+        document.body.classList.toggle('need-login', !!forced);
+        $('unlockRemember').checked = rememberMe || !!forced;
+        $('unlockTitle').textContent = first ? '🔑 Đặt mật khẩu lần đầu' : '🔐 Đăng nhập DocuFactory';
+        $('unlockLabel').textContent = first ? 'Mật khẩu mới' : 'Mật khẩu';
+        $('unlockPw2Row').style.display = first ? 'flex' : 'none';
+        $('unlockBtn').textContent = first ? '💾 Đặt mật khẩu' : '🔓 Đăng nhập';
+        $('unlockPw').value = ''; $('unlockPw2').value = '';
+        setMsg('unlockMsg', msg || (first ? 'Chưa có mật khẩu. Đặt mật khẩu (ít nhất 4 ký tự).' : 'Nhập mật khẩu để xem và thao tác dữ liệu.'), msg ? 'err' : 'ok');
+        openModal('mdUnlock');
+    }
+    function submitUnlock() {
+        const pw = $('unlockPw').value;
+        if (!hasPw && pw !== $('unlockPw2').value) return setMsg('unlockMsg', '❌ Hai lần nhập mật khẩu không khớp.', 'err');
+        showLoading(true);
+        google.script.run
+            .withSuccessHandler(raw => {
+                showLoading(false);
+                const r = JSON.parse(raw);
+                if (!r.ok) return setMsg('unlockMsg', '❌ ' + r.msg, 'err');
+                hasPw = true; saveToken(r.token, $('unlockRemember').checked); setLocked(false); lastActive = Date.now();
+                closeModal('mdUnlock'); document.body.classList.remove('need-login');
+                if (loginForced) { loginForced = false; loadAll(); } else toast('🔓 Đã đăng nhập');
+            })
+            .withFailureHandler(e => { showLoading(false); setMsg('unlockMsg', '❌ ' + ((e && e.message) || e), 'err'); })
+            [hasPw ? 'unlock' : 'setFirstPassword'](pw, $('unlockRemember').checked);
+    }
+    function openPwModal() { ['pwOld','pwNew','pwNew2'].forEach(x => $(x).value = ''); setMsg('pwMsg', ''); openModal('mdPw'); }
+    async function submitPw() {
+        if ($('pwNew').value !== $('pwNew2').value) return setMsg('pwMsg', '❌ Hai lần nhập mật khẩu mới không khớp.', 'err');
+        const r = await api('changePassword', $('pwOld').value, $('pwNew').value);
+        if (!r.ok) return setMsg('pwMsg', '❌ ' + r.msg, 'err');
+        closeModal('mdPw'); toast('✅ ' + r.msg);
+    }
+    function checkLockState() {
+        google.script.run.withSuccessHandler(raw => {
+            try { const r = JSON.parse(raw); hasPw = r.hasPassword; setLocked(!r.unlocked); } catch (e) { setLocked(true); }
+        }).withFailureHandler(() => setLocked(true)).lockInfo(authToken);
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        // Đang khóa: bấm nút thêm/sửa/xóa/mượn/trả/lên/xuống → hiện ô mật khẩu thay vì thao tác
+        document.addEventListener('click', e => {
+            const b = e.target.closest('.act-write .btn');
+            if (b && !isUnlocked) { e.preventDefault(); e.stopImmediatePropagation(); openUnlockModal(null, loginForced); }
+        }, true);
+        $('unlockPw').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); hasPw ? submitUnlock() : $('unlockPw2').focus(); } });
+        $('unlockPw2').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitUnlock(); } });
+        ['mousemove','keydown','click'].forEach(ev => document.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
+        setInterval(() => {
+            if (isUnlocked && !rememberMe && Date.now() - lastActive > IDLE_LOCK_MIN * 60000) toggleLock();   // ghi nhớ thì không tự đăng xuất
+        }, 60000);
+    });
+
+    // ================= DỜI DÒNG LÊN / XUỐNG (trong cùng 1 ngày) =================
+    let orderPending = null;   // { dept, items: {id: seq}, moves: {id: số bậc}, timer }
+    let orderSaving = Promise.resolve();
+    function moveSelected(dir) {
+        if (viewMode !== 'HISTORY' || !selected) return;
+        if (!isUnlocked) return openUnlockModal();
+        if ($('txtSearch').value.trim() || actionFilter !== 'ALL') {
+            return toast('Hãy bỏ ô tìm kiếm và bộ lọc Mượn / Trả (chọn "Tất cả") trước khi dời dòng', true);
+        }
+        const l = D.logs.find(x => x.id === selected); if (!l) return;
+        const group = D.logs.filter(x => x.dept === l.dept && x.date === l.date).sort((a, b) => a.seq - b.seq);
+        const i = group.indexOf(l), j = i + dir;
+        if (j < 0 || j >= group.length) {
+            return toast(`Dòng đã ở ${dir < 0 ? 'đầu' : 'cuối'} ngày ${fmtDate(l.date)}. Muốn chuyển sang ngày khác thì bấm ✏️ Sửa để đổi ngày.`, true);
+        }
+        if (orderPending && orderPending.dept !== l.dept) flushOrder();
+        const o = group[j];
+        const t = l.seq; l.seq = o.seq; o.seq = t;
+        if (!orderPending) orderPending = { dept: l.dept, items: {}, moves: {} };
+        orderPending.items[l.id] = l.seq; orderPending.items[o.id] = o.seq;
+        orderPending.moves[l.id] = (orderPending.moves[l.id] || 0) + dir;
+        clearTimeout(orderPending.timer);
+        orderPending.timer = setTimeout(flushOrder, 900);
+        // giữ dòng đang chọn luôn nhìn thấy (kể cả khi nó sang trang khác)
+        renderData();
+        const idx = lastFiltered.findIndex(x => x.id === selected);
+        if (idx >= 0 && Math.floor(idx / PAGE_SIZE) + 1 !== currentPage) { currentPage = Math.floor(idx / PAGE_SIZE) + 1; renderData(); }
+        const tr = document.querySelector(`#gridBody tr[data-id="${selected}"]`);
+        if (tr) tr.scrollIntoView({ block: 'nearest' });
+        setOrderStatus('⏳ Chưa lưu thứ tự mới... (tự lưu khi ngừng bấm)');
+    }
+    function setOrderStatus(text) { $('hintLine').innerHTML = `<b style="color:var(--brand-dark); font-style:normal;">${esc(text)}</b>`; }
+    function flushOrder() {
+        const p = orderPending; if (!p) return orderSaving;
+        orderPending = null; clearTimeout(p.timer);
+        const items = Object.keys(p.items).map(id => ({ id, seq: p.items[id] }));
+        const desc = Object.keys(p.moves).filter(id => p.moves[id]).map(id => {
+            const l = D.logs.find(x => x.id === id) || {}, m = mfById[l.mfId] || {}, n = p.moves[id];
+            return `Ngày ${fmtDate(l.date)}: ${m.code || '?'} (${l.action} ${l.qty}) ${n < 0 ? 'lên' : 'xuống'} ${Math.abs(n)} vị trí`;
+        }).join('; ');
+        setOrderStatus('💾 Đang lưu thứ tự...');
+        orderSaving = orderSaving.then(() => new Promise(res => {
+            google.script.run
+                .withSuccessHandler(raw => {
+                    let r; try { r = JSON.parse(raw); } catch (e) { r = { ok: false, msg: 'Phản hồi không hợp lệ' }; }
+                    if (r.ok) { if (!orderPending) setOrderStatus('✅ Đã lưu thứ tự'); }
+                    else { toast('❌ ' + r.msg, true); if (r.code === 'LOCKED') { setLocked(true); openUnlockModal(r.msg); } loadAll(); }
+                    res();
+                })
+                .withFailureHandler(e => { toast('❌ Lưu thứ tự lỗi: ' + ((e && e.message) || e), true); loadAll(); res(); })
+                .callWrite(authToken, 'saveOrder', [p.dept, items, desc]);
+        }));
+        return orderSaving;
+    }
+    // Alt + ↑ / ↓ để dời dòng
+    document.addEventListener('keydown', e => {
+        if (!e.altKey || viewMode !== 'HISTORY' || !isUnlocked || document.querySelector('.modal-bg.show')) return;
+        if (e.key === 'ArrowUp') { e.preventDefault(); moveSelected(-1); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); moveSelected(1); }
+    });
+
+    function updateSelButtons() { document.querySelectorAll('.sel-need').forEach(b => b.disabled = !selected); }
+
+    // ================= RENDER =================
+    const statBadge = m => !m ? '' : m.stat === 'OLD' ? '<span class="badge-old">Cũ</span>' : '<span class="badge-new">Mới</span>';
+    // 2 loại link KHÁC NHAU, không lấy cái này bù cho cái kia:
+    //   🔗 link MF (trang chính / đang giữ): thông tin cập nhật của MF
+    //   📄 link scan (trang mượn/trả bộ phận): file PDF phiếu mượn/trả để đối chiếu
+    const mfLink = m => (m && m.link) || '';
+    function linkBtn(link) { return link ? `<a href="${esc(link)}" target="_blank" rel="noopener" class="doc-link-btn" title="Mở link email / thông tin cập nhật MF">📧</a>` : ''; }
+    // 📁 File PDF trên máy / ổ mạng: trình duyệt không cho trang web mở thẳng file:// nên
+    // link web (http/Drive) thì mở luôn, còn đường dẫn máy tính thì copy để dán vào File Explorer.
+    function pdfBtn(m) { return m && m.pdf ? `<a class="doc-link-btn" title="${esc(m.pdf)}" onclick="event.stopPropagation(); openPdf('${esc(m.id)}')">📁</a>` : ''; }
+    function openPdf(id) {
+        const p = (mfById[id] || {}).pdf; if (!p) return;
+        if (/^https?:/i.test(p)) { window.open(p, '_blank'); return; }
+        copyText(p);
+        toast('📋 Đã copy đường dẫn PDF — bấm Win + E, dán (Ctrl + V) vào thanh địa chỉ rồi Enter để mở');
+    }
+    function copyText(t) {
+        try { navigator.clipboard.writeText(t).catch(() => fallbackCopy(t)); } catch (e) { fallbackCopy(t); }
+    }
+    function fallbackCopy(t) {
+        const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(ta);
+    }
+    function scanBtn(link) { return link ? `<a href="${esc(link)}" target="_blank" rel="noopener" class="doc-link-btn" title="Mở file scan phiếu mượn/trả">📄</a>` : ''; }
+    function metaHtml(m) {
+        if (!showMeta || !m) return '';
+        let s = `<div class="mf-meta"><span class="meta-tag">🏷️ ${esc(m.ver || 'N/A')}</span><span class="meta-tag">📅 ${fmtDate(m.date)}</span>`;
+        if (m.lost) s += `<span class="meta-tag">⚠️ Mất ${m.lost}</span>`;
+        if (m.surplus) s += `<span class="meta-tag">➕ Dư ${m.surplus}</span>`;
+        if (m.pages) s += `<span class="meta-tag">📄 ${m.pages} tr</span>`;
+        if (m.note) s += `<span class="meta-tag">📝 ${esc(m.note)}</span>`;
+        return s + '</div>';
+    }
+    const z = (v, cls) => !v ? '' : (cls ? `<span class="${cls}">${v}</span>` : `<b>${v}</b>`);
+    const rowAttr = (id, isOld, plain) => `data-id="${esc(id)}" class="${isOld ? 'row-old ' : plain ? '' : 'row-new '}${selected === id ? 'selected' : ''}"`;
+    const mfTag = m => m.stat === 'OLD' ? '<span class="tag-old">Cũ</span>' : '<span class="tag-new">Mới</span>';
+    // Loại MF: Chính thức (mặc định) / Prototype / Tạm. typeTag: chỉ hiện với MF KHÔNG chính thức (gọn);
+    // typeCell: luôn hiện (dùng cho cột "Loại" ở trang chính)
+    const typeCls = t => t === 'Prototype' ? 'proto' : t === 'Tạm' ? 'tam' : 'off';
+    const typeTag = m => m && m.type && m.type !== 'Chính thức' ? `<span class="type-tag ${typeCls(m.type)}">${esc(m.type)}</span>` : '';
+    const typeCell = m => `<span class="type-tag ${typeCls(m.type || 'Chính thức')}">${esc(m.type || 'Chính thức')}</span>`;
+
+    function renderData() {
+        const show = (id, on, disp) => $(id).style.display = on ? (disp || 'flex') : 'none';
+        const kw = $('txtSearch').value.toUpperCase().trim();
+        renderDeptBar();
+        show('filterLine', viewMode === 'HISTORY' || viewMode === 'VERSION' || viewMode === 'INK');
+        show('inkSub', viewMode === 'INK');
+        show('actINKSETS', viewMode === 'INK' && inkSub === 'SETS');
+        show('actINKJOBS', viewMode === 'INK' && inkSub === 'JOBS');
+        ['OVERVIEW','HISTORY','EMP','VERSION'].forEach(m => show('act' + m, viewMode === m));
+        show('btnSeedVer', viewMode === 'VERSION', 'inline-block');
+        $('deptTitle').textContent = { HISTORY: `📜 NHẬT KÝ MƯỢN / TRẢ — BỘ PHẬN ${currentDept}`, STOCK: `📦 MF ĐANG GIỮ — BỘ PHẬN ${currentDept}`,
+            EMP: `👷 NHÂN VIÊN — BỘ PHẬN ${currentDept}`, VERSION: '🔄 LỊCH SỬ CẬP NHẬT PHIÊN BẢN MF', INK: inkSub === 'SETS' ? '🖨️ QUẢN LÝ MỰC IN — BỘ MỰC' : '🖨️ QUẢN LÝ MỰC IN — NHẬT KÝ IN', OVERVIEW: '📊 TỔNG QUAN MF — TẤT CẢ BỘ PHẬN', AUDIT: '🕘 NHẬT KÝ HỆ THỐNG' }[viewMode] || '';
+        show('deptTitle', !!$('deptTitle').textContent, 'block');
+        show('filterAction', viewMode === 'HISTORY');
+        const datesOn = viewMode === 'HISTORY' || viewMode === 'VERSION' || (viewMode === 'INK' && inkSub === 'JOBS');
+        show('dateGroup', datesOn, 'flex');
+        show('btnSort', datesOn, 'inline-block');
+        show('btnToggle', viewMode === 'OVERVIEW', 'inline-block');
+        $('hintLine').textContent = { OVERVIEW: 'Bấm chọn 1 dòng rồi dùng nút Sửa / Số lượng / Xóa — nhấp đúp để sửa nhanh.',
+            HISTORY: 'Chọn 1 dòng rồi bấm ⬆ Lên / ⬇ Xuống (hoặc Alt + ↑ / ↓) để dời cho đúng thứ tự bản scan. Bấm chọn 1 dòng để Sửa (sửa được cả mã MF, dòng vẫn giữ nguyên vị trí) — nhấp đúp để sửa nhanh.',
+            VERSION: 'Chỉ ghi khi PHIÊN BẢN thay đổi. Sửa ngày hiệu lực của MF ở trang chính thì ngày ở đây tự đổi theo. Mỗi ô bộ phận khớp đủ Mã + Phiên bản + Ngày HL: số bản CŨ đang giữ lúc lên version ➜ số bản MỚI đang giữ hiện tại.',
+            EMP: '', STOCK: '', AUDIT: 'Ghi lại mọi thao tác thêm / sửa / xóa / in thêm / hủy / mượn / trả (1000 dòng gần nhất).' }[viewMode];
+
+        let head = '', rows = [], renderRow, colspan;
+
+        if (viewMode === 'OVERVIEW') {
+            head = `<tr><th class="col-stt">STT</th><th class="left">MF</th><th>Loại</th><th>PO áp dụng</th>${D.depts.map(d => `<th>${esc(d)}</th>`).join('')}
+                <th>Đang Mượn</th><th>Trong Tủ</th><th>Tổng</th><th title="Mở file PDF trên máy / ổ mạng">📁 PDF</th><th title="Link email / thông tin cập nhật MF">📧 Email</th></tr>`;
+            colspan = D.depts.length + 9;
+            rows = D.mf.filter(m => (m.code.toUpperCase().includes(kw) || (m.po || '').toUpperCase().includes(kw) || (kw && (m.type || '').toUpperCase() === kw)))
+                .sort((a, b) => (a.stat === 'OLD') - (b.stat === 'OLD') || cmpCode(a.code, b.code) || byDateDesc(a, b));
+            renderRow = (m, i) => `<tr ${rowAttr(m.id, m.stat === 'OLD')}><td class="col-stt">${i}</td>
+                <td class="col-mf"><span>${esc(m.code)}</span>${mfTag(m)}${metaHtml(m)}</td>
+                <td>${typeCell(m)}</td>
+                <td style="font-weight:bold; color:var(--blue-dark);">${esc(m.po)}</td>
+                ${D.depts.map(d => `<td>${z(deptQty(m.id, d))}</td>`).join('')}
+                <td>${z(holdingQty(m.id), 'text-holding')}</td><td>${z(Math.max(0, cabinetQty(m)), 'text-cabinet')}</td>
+                <td>${z(m.total, 'text-total')}</td><td>${pdfBtn(m)}</td><td>${linkBtn(mfLink(m))}</td></tr>`;
+
+        } else if (viewMode === 'STOCK') {
+            head = `<tr><th class="col-stt">STT</th><th class="left">Mã MF</th><th>Version</th><th>Ngày HL</th><th>Trạng thái</th><th>Số lượng</th><th class="left">Người đang giữ</th><th>📁 PDF</th><th>📧 Email</th></tr>`;
+            colspan = 9;
+            rows = D.mf.filter(m => deptQty(m.id, currentDept) > 0 && m.code.toUpperCase().includes(kw)).sort((a, b) => cmpCode(a.code, b.code) || byDateDesc(a, b));
+            renderRow = (m, i) => {
+                const eh = (empHold[currentDept] || {})[m.id] || {};
+                const chips = Object.keys(eh).filter(c => eh[c] > 0).map(c => `<span class="emp-chip">${esc(c)} ${esc(empName(c))} (${eh[c]})</span>`).join('');
+                return `<tr ${rowAttr(m.id, m.stat === 'OLD')}><td class="col-stt">${i}</td><td class="col-mf"><span>${esc(m.code)}</span>${typeTag(m)}</td>
+                    <td>${esc(m.ver)}</td><td style="font-size:13px;">${fmtDate(m.date)}</td><td>${statBadge(m)}</td>
+                    <td><span class="qty-badge">${deptQty(m.id, currentDept)} cps</span></td><td class="wrap">${chips || '<span class="muted">—</span>'}</td><td>${pdfBtn(m)}</td><td>${linkBtn(mfLink(m))}</td></tr>`;
+            };
+
+        } else if (viewMode === 'HISTORY') {
+            head = `<tr><th class="col-stt">STT</th><th>Ngày</th><th class="left">Mã MF</th><th>Version</th><th>Ngày HL</th><th>Trạng thái</th>
+                <th>Action</th><th>SL</th><th class="left">Ghi chú</th><th title="File scan phiếu mượn/trả">📄 Scan</th><th class="left">Người mượn / trả</th></tr>`;
+            colspan = 11;
+            let fFrom = $('filterFrom').value, fTo = $('filterTo').value;
+            if (fFrom && fTo && fFrom > fTo) { const t = fFrom; fFrom = fTo; fTo = t; }
+            rows = D.logs.filter(l => {
+                if (l.dept !== currentDept) return false;
+                if (actionFilter !== 'ALL' && l.action !== actionFilter) return false;
+                if (fFrom && l.date < fFrom) return false;
+                if (fTo && l.date > fTo) return false;
+                if (!kw) return true;
+                const m = mfById[l.mfId];
+                return (m && m.code.toUpperCase().includes(kw)) || l.empCode.toUpperCase().includes(kw) || (empName(l.empCode) || l.empName).toUpperCase().includes(kw);
+            }).sort((a, b) => {
+                // Ngày: theo nút Mới nhất / Cũ nhất. TRONG CÙNG 1 NGÀY: dòng nhập trước luôn ở trên (giống bản scan)
+                const c = a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+                return (newestFirst ? -c : c) || a.seq - b.seq;
+            });
+            renderRow = (l, i) => {
+                const m = mfById[l.mfId];
+                const who = l.empCode ? `<b>${esc(l.empCode)}</b> - ${esc(empName(l.empCode) || l.empName)}` : '<span class="muted">(chưa ghi)</span>';
+                const st = statBadge(m);
+                return `<tr ${rowAttr(l.id, m && m.stat === 'OLD')}><td class="col-stt">${i}</td><td>${fmtDate(l.date)}</td>
+                    <td class="col-mf"><span>${esc(m ? m.code : '(MF đã xóa)')}</span>${typeTag(m)}</td>
+                    <td>${esc(m ? m.ver : '')}</td><td style="font-size:13px;">${m ? fmtDate(m.date) : ''}</td><td>${st}</td>
+                    <td>${l.action === 'Trả' ? '<span class="badge-return">Trả</span>' : '<span class="badge-borrow">Mượn</span>'}</td>
+                    <td><b>${l.qty}</b></td><td class="wrap" style="font-size:13px;">${esc(l.note)}</td><td>${scanBtn(l.link)}</td>
+                    <td class="left">${who}</td></tr>`;
+            };
+
+        } else if (viewMode === 'EMP') {
+            head = `<tr><th class="col-stt">STT</th><th>Mã NV</th><th class="left">Tên NV</th><th>Bộ phận</th><th>Trạng thái</th></tr>`;
+            colspan = 5;
+            rows = D.emps.filter(e => e.dept === currentDept && (e.code.toUpperCase().includes(kw) || e.name.toUpperCase().includes(kw)))
+                .sort((a, b) => (a.status === 'Nghỉ') - (b.status === 'Nghỉ') || cmpCode(a.code, b.code));
+            renderRow = (e, i) => {
+                return `<tr ${rowAttr(e.code, e.status === 'Nghỉ', true)}><td class="col-stt">${i}</td><td><b>${esc(e.code)}</b></td><td class="left">${esc(e.name)}</td>
+                    <td>${esc(e.dept)}</td><td>${e.status === 'Nghỉ' ? '<span class="badge-off">Nghỉ</span>' : '<span class="badge-return">Đang làm</span>'}</td></tr>`;
+            };
+
+        } else if (viewMode === 'INK' && inkSub === 'SETS') {
+            head = `<tr><th class="col-stt" rowspan="2">STT</th><th class="left" rowspan="2">Mã mực</th><th rowspan="2">Trạng thái</th><th rowspan="2">Ngày nhập</th>
+                <th colspan="2" class="th-group">Lần mới</th><th rowspan="2">Bơm xong</th><th colspan="2" class="th-group">Lần bơm</th><th rowspan="2">Tổng trang</th><th class="left" rowspan="2">Ghi chú</th></tr>
+                <tr><th class="th-sub">Bắt đầu → hết</th><th class="th-sub">Đã in / định mức</th><th class="th-sub">Bắt đầu → hết</th><th class="th-sub">Đã in / định mức</th></tr>`;
+            colspan = 11;
+            const order = { 'Đang dùng (mới)': 0, 'Đang dùng (bơm)': 0, 'Mới - chưa dùng': 1, 'Đã bơm - chờ dùng': 1, 'Hết lần mới - chờ bơm': 2, 'Hết hẳn': 3 };
+            rows = (D.inks || []).filter(k => !kw || (k.code + ' ' + k.note + ' ' + k.status).toUpperCase().includes(kw))
+                .sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || (a.dateIn < b.dateIn ? 1 : a.dateIn > b.dateIn ? -1 : 0));
+            const rng = (a, b) => a ? `${fmtDate(a)} → ${b ? fmtDate(b) : '<i>đang dùng</i>'}` : '';
+            renderRow = (k, i) => {
+                const p1 = inkPages(k.code, 'Mới'), p2 = inkPages(k.code, 'Bơm');
+                return `<tr ${rowAttr(k.code, k.status === 'Hết hẳn', true)}><td class="col-stt">${i}</td><td class="col-mf"><span>${esc(k.code)}</span></td>
+                    <td>${inkBadge(k.status)}</td><td style="font-size:13px;">${fmtDate(k.dateIn)}</td>
+                    <td style="font-size:13px;">${rng(k.start1, k.end1)}</td><td>${progCell(p1, capOf(k, 'Mới'), k.status === 'Đang dùng (mới)', !!k.start1)}</td>
+                    <td style="font-size:13px;">${k.refill ? fmtDate(k.refill) : ''}</td>
+                    <td style="font-size:13px;">${rng(k.start2, k.end2)}</td><td>${progCell(p2, capOf(k, 'Bơm'), k.status === 'Đang dùng (bơm)', !!k.start2)}</td>
+                    <td class="col-hl">${p1 + p2 ? `<span class="text-holding">${fmtN(p1 + p2)}</span>` : ''}</td><td class="wrap" style="font-size:13px;">${esc(k.note)}</td></tr>`;
+            };
+
+        } else if (viewMode === 'INK') {
+            head = `<tr><th class="col-stt">STT</th><th>Ngày in</th><th>Loại in</th><th class="left">Mã MF</th><th>Version</th><th>Số bản</th><th>Trang/bản</th>
+                <th>Tổng trang</th><th>Bộ mực</th><th>Lần</th><th class="left">Ghi chú</th></tr>`;
+            colspan = 11;
+            let jFrom = $('filterFrom').value, jTo = $('filterTo').value;
+            if (jFrom && jTo && jFrom > jTo) { const t = jFrom; jFrom = jTo; jTo = t; }
+            rows = (D.jobs || []).filter(j => {
+                if (jFrom && j.date < jFrom) return false;
+                if (jTo && j.date > jTo) return false;
+                if (!kw) return true;
+                const m = mfById[j.mfId];
+                return [m ? m.code : j.code, j.ink, j.kind, j.note].join(' ').toUpperCase().includes(kw);
+            }).sort((a, b) => { const c = a.date < b.date ? -1 : a.date > b.date ? 1 : a.row - b.row; return newestFirst ? -c : c; });
+            renderRow = (j, i) => {
+                const m = mfById[j.mfId];
+                return `<tr ${rowAttr(j.id, false, true)}><td class="col-stt">${i}</td><td>${fmtDate(j.date)}</td><td><span class="job-kind">${esc(j.kind)}</span></td>
+                    <td class="col-mf"><span>${esc(m ? m.code : j.code)}</span>${typeTag(m)}</td><td title="Phiên bản lúc in">${esc(j.ver || (m ? m.ver : ''))}</td>
+                    <td><b>${j.copies}</b></td><td>${j.ppc || '<span style="color:var(--red)" title="Chưa có số trang">0</span>'}</td>
+                    <td class="col-hl"><span class="text-holding">${fmtN(j.pages)}</span></td>
+                    <td>${j.ink ? `<b>${esc(j.ink)}</b>` : '<span style="color:var(--red)" title="Không có bộ mực đang dùng lúc in">—</span>'}</td>
+                    <td>${j.phase ? `<span class="phase-tag ${j.phase === 'Bơm' ? 'p2' : 'p1'}">${esc(j.phase)}</span>` : ''}</td>
+                    <td class="wrap" style="font-size:13px;">${esc(j.note)}</td></tr>`;
+            };
+
+        } else if (viewMode === 'VERSION') {
+            head = `<tr><th class="col-stt" rowspan="2">STT</th><th rowspan="2">Ngày cập nhật</th><th class="left" rowspan="2">Mã MF</th><th rowspan="2">Version</th><th rowspan="2">Ngày HL cũ → mới</th>
+                <th colspan="${D.depts.length + 1}" class="th-group">Giữ bản cũ lúc lên version ➜ Đang giữ bản mới</th><th rowspan="2">Cách cập nhật</th><th class="left" rowspan="2">Ghi chú</th></tr>
+                <tr>${D.depts.map(d => `<th class="th-sub">${esc(d)}</th>`).join('')}<th class="th-sub">Tổng</th></tr>`;
+            colspan = 8 + D.depts.length;
+            let vFrom = $('filterFrom').value, vTo = $('filterTo').value;
+            if (vFrom && vTo && vFrom > vTo) { const t = vFrom; vFrom = vTo; vTo = t; }
+            rows = (D.verHist || []).filter(v => {
+                const d = String(v.time).slice(0, 10);
+                if (vFrom && d < vFrom) return false;
+                if (vTo && d > vTo) return false;
+                if (!kw) return true;
+                const m = mfById[v.mfId];
+                return [m ? m.code : '', v.code, v.verOld, v.verNew, v.note].join(' ').toUpperCase().includes(kw);
+            }).sort((a, b) => { const c = a.time < b.time ? -1 : a.time > b.time ? 1 : a.row - b.row; return newestFirst ? -c : c; });
+            renderRow = (v, i) => {
+                const m = mfById[v.mfId];
+                const t = String(v.time), when = fmtDate(t) + (t.length > 10 ? `<br><small class="muted" style="font-style:normal;">${esc(t.slice(11, 16))}</small>` : '');
+                const how = v.how === 'Sửa version' ? 'edit' : v.how === 'Thêm version mới' ? 'new' : '';
+                const mt = verDeptStats(v).__match;
+                const warn = !mt.nw ? ' <span title="Không còn MF nào có đúng Mã + Phiên bản mới + Ngày HL mới (có thể đã sửa version / ngày HL sau đó)" style="color:var(--amber)">⚠️</span>' : '';
+                return `<tr ${rowAttr(v.id, false, true)}><td class="col-stt">${i}</td><td>${when}</td>
+                    <td class="col-mf"><span>${esc(m ? m.code : v.code)}</span>${warn}</td>
+                    <td><span class="ver-flow"><span class="ver-old">${esc(v.verOld || '--')}</span><span class="ver-arrow">➜</span><span class="ver-new">${esc(v.verNew || '--')}</span></span></td>
+                    <td style="font-size:13px;">${fmtDate(v.dateOld)} → <b>${fmtDate(v.dateNew)}</b></td>
+                    ${(() => { const st = verDeptStats(v); let to = 0, tn = 0;
+                        const cells = D.depts.map(d => { to += st[d].old; tn += st[d].nw; return `<td>${verCell(st[d])}</td>`; }).join('');
+                        return cells + `<td class="col-hl">${verCell({ old: to, nw: tn })}</td>`; })()}
+                    <td><span class="how-tag ${how}">${esc(v.how)}</span></td>
+                    <td class="wrap" style="font-size:13px;">${esc(v.note)}</td></tr>`;
+            };
+
+        } else {
+            head = `<tr><th style="width:150px;">Thời gian</th><th>Hành động</th><th class="left">Đối tượng</th><th class="left">Chi tiết</th></tr>`;
+            colspan = 4;
+            rows = D.audit.filter(a => !kw || (a.action + ' ' + a.target + ' ' + a.detail).toUpperCase().includes(kw));
+            renderRow = a => `<tr><td style="font-size:13px;">${esc(a.time)}</td><td><b>${esc(a.action)}</b></td><td class="left">${esc(a.target)}</td><td class="wrap" style="font-size:13px;">${esc(a.detail)}</td></tr>`;
+        }
+
+        $('tableHead').innerHTML = head;
+        lastFiltered = rows;
+        if (viewMode === 'INK') {
+            const ink = activeInk();
+            let h;
+            if (ink) {
+                const ph = ink.status === 'Đang dùng (bơm)' ? 'Bơm' : 'Mới', used = inkPages(ink.code, ph), cap = capOf(ink, ph);
+                h = `🖨️ Đang dùng: <b>${esc(ink.code)}</b> (${ph === 'Bơm' ? 'lần bơm, từ ' + fmtDate(ink.start2) : 'lần mới, từ ' + fmtDate(ink.start1)}) — đã in <b>${fmtN(used)}</b>` +
+                    (cap ? ` / ${fmtN(cap)} trang ${progBar(used, cap)} ${inkLevelText(used, cap)}` : ' trang · <i>chưa đặt định mức (⚙️ Định mức)</i>');
+            } else h = '⚠️ Chưa có bộ mực đang dùng — chọn 1 bộ rồi bấm ▶️ Dùng';
+            if (inkSub === 'JOBS') h += ` · Tổng trang đang lọc: <b>${fmtN(rows.reduce((s, j) => s + j.pages, 0))}</b>`;
+            $('hintLine').innerHTML = `<span style="font-style:normal; color:var(--ink-2);">${h}</span>`;
+        }
+        const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+        if (currentPage > totalPages) currentPage = totalPages;
+        const start = (currentPage - 1) * PAGE_SIZE;
+        $('gridBody').innerHTML = rows.length
+            ? rows.slice(start, start + PAGE_SIZE).map((r, i) => renderRow(r, start + i + 1)).join('')
+            : `<tr><td colspan="${colspan}" class="empty-message">Không có dữ liệu phù hợp.</td></tr>`;
+        renderPagination(rows.length, totalPages);
+        updateSelButtons();
+    }
+
+    function renderPagination(total, pages) {
+        const html = total <= PAGE_SIZE ? '' : `
+            <button class="page-btn" onclick="goToPage(1)" ${currentPage <= 1 ? 'disabled' : ''}>«</button>
+            <button class="page-btn" onclick="goToPage(${currentPage - 1})" ${currentPage <= 1 ? 'disabled' : ''}>‹ Trước</button>
+            <span class="page-info">Trang ${currentPage}/${pages} · ${total} dòng</span>
+            <button class="page-btn" onclick="goToPage(${currentPage + 1})" ${currentPage >= pages ? 'disabled' : ''}>Sau ›</button>
+            <button class="page-btn" onclick="goToPage(${pages})" ${currentPage >= pages ? 'disabled' : ''}>»</button>`;
+        $('paginationBar').innerHTML = html; $('paginationBar2').innerHTML = html;
+    }
+
+    // ================= MF =================
+    function openMfModal(id) {
+        const m = id ? mfById[id] : null;
+        mfEditId = m ? m.id : null;
+        $('mfTitle').textContent = m ? `✏️ Sửa MF ${m.code}` : '➕ Thêm MF mới';
+        $('mfCode').value = m ? m.code : ''; $('mfVer').value = m ? m.ver : '';
+        $('mfDate').value = m ? m.date : today(); $('mfTotal').value = m ? m.total : 0;
+        $('mfLink').value = m ? m.link : ''; $('mfNote').value = m ? m.note : ''; $('mfPo').value = m ? m.po : ''; $('mfType').value = m ? (m.type || 'Chính thức') : 'Chính thức'; $('mfPdf').value = m ? m.pdf : '';
+        $('mfTotalRow').style.display = m ? 'none' : 'flex';
+        $('mfVerNote').value = ''; $('mfVerDate').value = today(); mfOrigVer = m ? m.ver : null;
+        $('mfPages').value = m ? (m.pages || 0) : 0; mfUpdTouched = false; onMfVerInput();
+        setMsg('mfMsg', m ? 'Đổi Mã MF ở đây thì toàn bộ lịch sử ở các bộ phận đổi theo. Số bản: dùng nút 🔢 Số lượng.' : '', 'ok');
+        openModal('mdMf');
+    }
+    async function submitMf() {
+        const o = { id: mfEditId, code: $('mfCode').value, ver: $('mfVer').value, date: $('mfDate').value,
+            total: $('mfTotal').value, link: $('mfLink').value, note: $('mfNote').value, po: $('mfPo').value, type: $('mfType').value, pdf: $('mfPdf').value.trim(), verNote: $('mfVerNote').value, verDate: $('mfVerDate').value,
+            pages: $('mfPages').value, updCopies: mfUpdShown ? $('mfUpdCopies').value : 0, updPages: mfUpdShown ? $('mfUpdPages').value : 0 };
+        const r = await api('saveMF', o);
+        if (!r.ok) return setMsg('mfMsg', '❌ ' + r.msg, 'err');
+        if (mfEditId) { closeModal('mdMf'); toast('✅ ' + r.msg); return; }
+        // Thêm mới: giữ popup mở để nhập tiếp
+        ['mfCode','mfVer','mfLink','mfNote','mfPo','mfPdf','mfVerNote'].forEach(x => $(x).value = ''); $('mfTotal').value = 0; $('mfDate').value = today(); onMfVerInput();
+        setMsg('mfMsg', '✅ ' + r.msg + ' — nhập tiếp MF khác hoặc bấm Đóng.', 'ok');
+        $('mfCode').focus();
+    }
+    async function deleteSelectedMf() {
+        const m = mfById[selected]; if (!m) return;
+        if (!await confirmBox(`Xóa MF <b>${esc(mfText(m))}</b>?<br><small>Chỉ xóa được MF chưa có lượt mượn/trả nào.</small>`)) return;
+        const r = await api('deleteMF', m.id);
+        toast((r.ok ? '✅ ' : '❌ ') + r.msg, !r.ok);
+    }
+
+    function openAdjModal() {
+        const m = mfById[selected]; if (!m) return;
+        renderAdjHead(m);
+        $('adjType').value = 'IN_THEM'; $('adjQty').value = 1; $('adjNote').value = ''; $('adjPages').value = m.pages || 0;
+        setMsg('adjMsg', ''); adjInfo();
+        openModal('mdAdj');
+    }
+    function adjInfo() {
+        const isPrint = $('adjType').value === 'IN_THEM', box = $('adjPrintInfo'), ink = activeInk();
+        $('adjPagesRow').style.display = isPrint ? 'flex' : 'none';
+        if (!isPrint) { box.style.display = 'none'; return; }
+        const q = +$('adjQty').value || 0, ppc = +$('adjPages').value || 0;
+        box.style.display = 'block';
+        box.innerHTML = `🖨️ ${q} bản × ${ppc} trang = <b>${fmtN(q * ppc)} trang</b> · ` +
+            (ink ? `mực <b>${esc(ink.code)}</b> (${ink.status === 'Đang dùng (bơm)' ? 'lần bơm' : 'lần mới'})` : '<span style="color:var(--red)">chưa có bộ mực đang dùng</span>') +
+            (!ppc ? ' · <span style="color:var(--red)">chưa nhập số trang</span>' : '') + afterPrintText(q * ppc);
+    }
+    function renderAdjHead(m) {
+        $('adjHead').innerHTML = `<b>${esc(mfText(m))}</b> ${typeCell(m)} ${m.stat === 'OLD' ? '<span class="badge-off">OLD</span>' : ''}<br>
+            Tổng: <b>${m.total}</b> · Mất: <b>${m.lost}</b> · Dư: <b>${m.surplus}</b> · Đang mượn: <b>${holdingQty(m.id)}</b> · Trong tủ: <b class="text-cabinet">${cabinetQty(m)}</b>`;
+    }
+    async function submitAdj() {
+        const r = await api('adjustQty', selected, $('adjType').value, $('adjQty').value, $('adjNote').value, $('adjPages').value);
+        if (!r.ok) return setMsg('adjMsg', '❌ ' + r.msg, 'err');
+        closeModal('mdAdj'); toast('✅ ' + r.msg);
+    }
+
+    // ================= MƯỢN / TRẢ =================
+    function mfOptionLabel(m) { return `${m.code} | ${m.ver || '-'} | ${fmtDate(m.date)} | ${m.stat === 'OLD' ? 'Cũ' : 'Mới'}`; }
+    function refreshMfList(keepId) {
+        const action = $('logAction').value;
+        const dept = $('logDept').value;
+        let list = D.mf.slice();
+        if (action === 'Trả' && !logEditId) list = list.filter(m => deptQty(m.id, dept) > 0 || m.id === keepId);
+        list.sort((a, b) => (a.stat === 'OLD') - (b.stat === 'OLD') || cmpCode(a.code, b.code) || byDateDesc(a, b));
+        logMfMap = {}; logMfList = [];
+        list.forEach(m => {
+            let label = mfOptionLabel(m);
+            if (logMfMap[label]) label += ` | #${m.id}`;
+            logMfMap[label] = m.id;
+            logMfList.push({ label, m });
+        });
+    }
+
+    // ===== Danh sách gợi ý MF: MF mới (vạch xanh, nhãn Mới) khác hẳn MF cũ (nền xám, gạch ngang, nhãn Cũ) =====
+    let sgItems = [], sgIndex = -1;
+    function renderSuggest() {
+        const box = $('mfSuggest'), q = $('logMf').value.trim().toUpperCase(), dept = $('logDept').value;
+        const exact = logMfMap[$('logMf').value.trim()];
+        sgItems = logMfList.filter(x => !q || exact || x.label.toUpperCase().includes(q)).slice(0, 80);
+        if (exact) sgItems = logMfList.filter(x => x.m.code === mfById[exact].code); // đã chọn: gợi ý các version cùng mã
+        sgIndex = -1;
+        box.innerHTML = sgItems.length ? sgItems.map((x, i) => {
+            const m = x.m, held = deptQty(m.id, dept);
+            return `<div class="sg-item ${m.stat === 'OLD' ? 'old' : 'new'}" data-i="${i}">
+                <b>${esc(m.code)}</b>${typeTag(m)}<small>${esc(m.ver || '-')} · ${fmtDate(m.date)}${m.po ? ' · PO ' + esc(m.po) : ''}</small>
+                <span class="sg-right">${held > 0 ? `<span class="emp-chip">${esc(dept)} giữ ${held}</span>` : ''}<small>Tủ: ${cabinetQty(m)}</small>
+                ${m.stat === 'OLD' ? '<span class="tag-old">Cũ</span>' : '<span class="tag-new">Mới</span>'}</span></div>`;
+        }).join('') : '<div class="sg-empty">Không có MF phù hợp.</div>';
+        box.classList.add('show');
+    }
+    function hideSuggest() { $('mfSuggest').classList.remove('show'); }
+    // Hiện / ẩn lớp hiển thị MF đã chọn (chỉ hiện khi ô không đang được gõ)
+    function updatePicked() {
+        const box = $('mfPicked'), id = currentLogMfId();
+        if (!id || document.activeElement === $('logMf')) { box.classList.remove('show'); return; }
+        const m = mfById[id];
+        box.className = 'mf-picked show' + (m.stat === 'OLD' ? ' old' : '');
+        box.innerHTML = `<b>${esc(m.code)}</b>${typeTag(m)}<small>${esc(m.ver || '-')} · ${fmtDate(m.date)}${m.po ? ' · PO ' + esc(m.po) : ''}</small>${mfTag(m)}`;
+    }
+    function pickSuggest(i) {
+        const x = sgItems[i]; if (!x) return;
+        $('logMf').value = x.label; hideSuggest(); onLogMfInput();
+        $('logEmp').focus(); updatePicked();
+    }
+    function moveSuggest(d) {
+        const items = $('mfSuggest').querySelectorAll('.sg-item'); if (!items.length) return;
+        sgIndex = (sgIndex + d + items.length) % items.length;
+        items.forEach((el, i) => el.classList.toggle('active', i === sgIndex));
+        items[sgIndex].scrollIntoView({ block: 'nearest' });
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        const inp = $('logMf'), box = $('mfSuggest');
+        inp.addEventListener('input', () => { renderSuggest(); onLogMfInput(); });
+        inp.addEventListener('focus', () => { $('mfPicked').classList.remove('show'); inp.select(); renderSuggest(); });
+        inp.addEventListener('blur', () => setTimeout(() => { hideSuggest(); updatePicked(); }, 150));
+        $('mfPicked').addEventListener('mousedown', e => { e.preventDefault(); inp.focus(); });
+        inp.addEventListener('keydown', e => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); if (!box.classList.contains('show')) renderSuggest(); moveSuggest(1); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); moveSuggest(-1); }
+            else if (e.key === 'Enter' && box.classList.contains('show')) { e.preventDefault(); pickSuggest(sgIndex >= 0 ? sgIndex : 0); }
+            else if (e.key === 'Escape') hideSuggest();
+        });
+        box.addEventListener('mousedown', e => { const it = e.target.closest('.sg-item'); if (it) { e.preventDefault(); pickSuggest(+it.dataset.i); } });
+    });
+    function currentLogMfId() {
+        const v = $('logMf').value.trim();
+        if (logMfMap[v]) return logMfMap[v];
+        // gõ đúng mã MF (không chọn gợi ý): lấy bản NEW nếu chỉ có 1
+        const hits = D.mf.filter(m => m.code.toUpperCase() === v.toUpperCase());
+        const news = hits.filter(m => m.stat === 'NEW');
+        if (news.length === 1) return news[0].id;
+        if (hits.length === 1) return hits[0].id;
+        return null;
+    }
+    function onLogMfInput() {
+        updateLogInfo();
+        const id = currentLogMfId();
+        if (id && !logEditId && $('logAction').value === 'Trả') {
+            const q = deptQty(id, $('logDept').value);
+            if (q > 0) $('logQty').value = q;
+        }
+    }
+    function updateLogInfo() {
+        const id = currentLogMfId(), box = $('logInfo');
+        if (!id) { box.style.display = $('logMf').value.trim() ? 'block' : 'none'; box.textContent = 'Chưa khớp MF nào — hãy chọn từ danh sách gợi ý.'; return; }
+        const m = mfById[id], dept = $('logDept').value;
+        box.style.display = 'block';
+        box.innerHTML = `📦 Trong tủ: <span class="text-cabinet">${cabinetQty(m)}</span> · ${esc(dept)} đang giữ: <span class="text-holding">${deptQty(id, dept)}</span>${m.stat === 'OLD' ? ' · <span style="color:var(--red)">Bản cũ</span>' : ' · Bản mới'}`;
+    }
+    function fillEmpSelect(dept, keepCode) {
+        const list = D.emps.filter(e => e.dept === dept && (e.status !== 'Nghỉ' || e.code === keepCode)).sort((a, b) => cmpCode(a.code, b.code));
+        let html = `<option value="">-- Chọn người mượn / trả --</option>` + list.map(e => `<option value="${esc(e.code)}">${esc(e.code)} - ${esc(e.name)}</option>`).join('');
+        if (keepCode && !list.some(e => e.code === keepCode)) html += `<option value="${esc(keepCode)}">${esc(keepCode)} (không còn trong danh sách)</option>`;
+        $('logEmp').innerHTML = html;
+        return list.length;
+    }
+    function openLogModal(action, id) {
+        const l = id ? D.logs.find(x => x.id === id) : null;
+        logEditId = l ? l.id : null;
+        const dept = l ? l.dept : currentDept;
+        $('logDept').value = dept;
+        $('logAction').value = l ? l.action : action;
+        $('logActionRow').style.display = l ? 'flex' : 'none';
+        $('logTitle').textContent = l ? `✏️ Sửa dòng nhật ký — ${dept}` : `${action === 'Trả' ? '📤 Trả' : '📥 Mượn'} MF — ${dept}`;
+        $('logDate').value = l ? l.date : today();
+        refreshMfList(l && l.mfId);
+        const m = l ? mfById[l.mfId] : null;
+        $('logMf').value = m ? Object.keys(logMfMap).find(k => logMfMap[k] === m.id) || '' : '';
+        const n = fillEmpSelect(dept, l && l.empCode);
+        $('logEmp').value = l ? l.empCode : '';
+        $('logQty').value = l ? l.qty : 1;
+        $('logNote').value = l ? l.note : '';
+        $('logLink').value = l ? l.link : '';
+        setMsg('logMsg', !n ? `⚠️ Bộ phận ${dept} chưa có nhân viên nào — thêm ở tab 👷 NHÂN VIÊN trước.` : (l ? 'Sửa xong, dòng này vẫn giữ nguyên vị trí (STT) trong nhật ký.' : ''), !n ? 'err' : 'ok');
+        updateLogInfo();
+        $('mfPicked').classList.remove('show');
+        openModal('mdLog');
+        // Sửa: hiện MF đã chọn dạng đẹp, con trỏ ở ô người mượn. Thêm mới: con trỏ ở ô mã MF.
+        setTimeout(() => { if (l) { $('logEmp').focus(); updatePicked(); } else $('logMf').focus(); }, 60);
+    }
+    async function submitLog() {
+        const mfId = currentLogMfId();
+        if (!mfId) return setMsg('logMsg', '❌ Chưa chọn MF hợp lệ (chọn từ danh sách gợi ý).', 'err');
+        const o = { id: logEditId, dept: $('logDept').value, action: $('logAction').value, date: $('logDate').value,
+            mfId, empCode: $('logEmp').value, qty: $('logQty').value, note: $('logNote').value, link: $('logLink').value.trim() };
+        const r = await api('saveLog', o);
+        if (!r.ok) return setMsg('logMsg', '❌ ' + r.msg, 'err');
+        if (logEditId) { selected = logEditId; closeModal('mdLog'); renderData(); toast('✅ ' + r.msg); return; }
+        // Thêm mới: giữ popup để ghi tiếp, giữ ngày + người mượn
+        refreshMfList(); hideSuggest(); $('mfPicked').classList.remove('show');
+        $('logMf').value = ''; $('logQty').value = 1; $('logNote').value = ''; $('logLink').value = '';
+        updateLogInfo();
+        setMsg('logMsg', '✅ ' + r.msg + ' — ghi tiếp MF khác hoặc bấm Đóng.', 'ok');
+        $('logMf').focus();
+    }
+    async function deleteSelectedLog() {
+        const l = D.logs.find(x => x.id === selected); if (!l) return;
+        if (!await confirmBox(`Xóa dòng <b>${esc(l.action)} ${l.qty} bản ${esc(mfText(mfById[l.mfId]))}</b> ngày ${fmtDate(l.date)} của ${esc(l.dept)}?<br><small>Nếu chỉ ghi nhầm, nên dùng ✏️ Sửa để dòng giữ đúng vị trí.</small>`)) return;
+        const r = await api('deleteLog', l.id, l.dept);
+        toast((r.ok ? '✅ ' : '❌ ') + r.msg, !r.ok);
+    }
+
+    // ================= CẬP NHẬT MF =================
+    let mfOrigVer = null;
+    /* Mỗi dòng cập nhật, theo từng bộ phận — khớp ĐỦ 3 YẾU TỐ: Mã MF + Phiên bản + Ngày hiệu lực
+     *   cũ  = số bản đang giữ của MF (mã, version CŨ, ngày HL CŨ), tính tới TRƯỚC ngày lên version
+     *   mới = số bản ĐANG GIỮ hiện tại (mượn − trả) của MF (mã, version MỚI, ngày HL MỚI)
+     * Riêng "Sửa version" tại chỗ (1 MF bị đổi version, không tạo MF mới): lượt mượn/trả trước
+     * ngày cập nhật tính cho bản cũ, từ ngày cập nhật trở đi tính cho bản mới. */
+    const tripleKey = (c, ver, d) => [c, ver, String(d || '').slice(0, 10)].map(x => String(x || '').trim().toUpperCase()).join('|');
+    function verDeptStats(v) {
+        const d = String(v.time).slice(0, 10), res = {};
+        D.depts.forEach(dp => res[dp] = { old: 0, nw: 0 });
+        const code = ((mfById[v.oldMfId] || mfById[v.mfId] || {}).code) || v.code;
+        const oldIds = (mfByTriple[tripleKey(code, v.verOld, v.dateOld)] || []).slice();
+        const newIds = (mfByTriple[tripleKey((mfById[v.mfId] || {}).code || v.code, v.verNew, v.dateNew)] || []).slice();
+        const inPlace = !v.oldMfId;                     // sửa version tại chỗ: cũ và mới là cùng 1 MF_ID
+        const net = l => (l.action === 'Trả' ? -1 : 1) * l.qty;
+        oldIds.forEach(id => (logsByMf[id] || []).forEach(l => { if (l.date < d && res[l.dept]) res[l.dept].old += net(l); }));
+        if (inPlace && oldIds.indexOf(v.mfId) < 0)
+            (logsByMf[v.mfId] || []).forEach(l => { if (l.date < d && res[l.dept]) res[l.dept].old += net(l); });
+        newIds.forEach(id => (logsByMf[id] || []).forEach(l => {
+            if (inPlace && id === v.mfId && l.date < d) return;   // phần trước ngày cập nhật là của bản cũ
+            if (res[l.dept]) res[l.dept].nw += net(l);
+        }));
+        D.depts.forEach(dp => { res[dp].nw = Math.max(0, res[dp].nw); res[dp].old = Math.max(0, res[dp].old); });
+        res.__match = { old: oldIds.length || (inPlace ? 1 : 0), nw: newIds.length };
+        return res;
+    }
+    function verCell(x) {
+        if (!x.old && !x.nw) return '';
+        return `<span class="vd" title="Giữ bản cũ lúc lên version: ${x.old} · Đang giữ bản mới: ${x.nw}"><span class="vd-old ${x.old ? '' : 'zero'}">${x.old}</span><span class="vd-ar">➜</span><span class="vd-new ${x.nw ? '' : 'zero'}">${x.nw}</span></span>`;
+    }
+    // Popup Sửa MF: chỉ hiện ô "Lý do đổi version" khi Version thực sự khác bản cũ
+    // (Thêm MF: hiện khi đã có MF cùng mã khác version → sẽ ghi "Thêm version mới")
+    // ===== In ấn trong popup MF =====
+    //  - Đổi phiên bản (sửa version, hoặc thêm MF trùng mã khác phiên bản bản mới nhất) → lần in CẬP NHẬT:
+    //      số bản cần cập nhật (mặc định = số bản hiện có của bản trước) × số trang cập nhật
+    //  - Thêm MF bình thường → lần in MF MỚI: số bản in × số trang / bản
+    let mfUpdShown = false, mfUpdTouched = false;
+    const existingCopies = m => Math.max(0, (m.total || 0) + (m.surplus || 0) - (m.lost || 0));
+    function updPrintRows() {
+        const ver = $('mfVer').value.trim().toUpperCase(), code = $('mfCode').value.trim().toUpperCase();
+        let base = null;
+        if (mfEditId) { const o = mfById[mfEditId]; if (o && String(o.ver).trim().toUpperCase() !== ver) base = o; }
+        else if (code) {
+            const newest = D.mf.filter(m => m.code.toUpperCase() === code).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).pop();
+            if (newest && String(newest.ver).trim().toUpperCase() !== ver) base = newest;
+        }
+        mfUpdShown = !!base;
+        $('mfUpdCopiesRow').style.display = base ? 'flex' : 'none';
+        $('mfUpdPagesRow').style.display = base ? 'flex' : 'none';
+        if (base && !mfUpdTouched) {
+            $('mfUpdCopies').value = existingCopies(base);
+            $('mfUpdPages').value = $('mfPages').value || base.pages || 0;
+        }
+        updPrintInfo();
+    }
+    function updPrintInfo() {
+        const box = $('mfPrintInfo'), ink = activeInk();
+        let copies, ppc, label;
+        if (mfUpdShown) { copies = +$('mfUpdCopies').value || 0; ppc = +$('mfUpdPages').value || 0; label = 'In cập nhật'; }
+        else if (!mfEditId) { copies = +$('mfTotal').value || 0; ppc = +$('mfPages').value || 0; label = 'In MF mới'; }
+        else { box.style.display = 'none'; return; }
+        if (!copies) { box.style.display = 'none'; return; }
+        box.style.display = 'block';
+        box.innerHTML = `🖨️ ${label}: ${copies} bản × ${ppc} trang = <b>${fmtN(copies * ppc)} trang</b> · ` +
+            (ink ? `mực <b>${esc(ink.code)}</b> (${ink.status === 'Đang dùng (bơm)' ? 'lần bơm' : 'lần mới'})` : '<span style="color:var(--red)">chưa có bộ mực đang dùng</span>') +
+            (!ppc ? ' · <span style="color:var(--red)">chưa nhập số trang</span>' : '') + afterPrintText(copies * ppc);
+    }
+    document.addEventListener('DOMContentLoaded', () => ['mfUpdCopies','mfUpdPages'].forEach(id => $(id).addEventListener('input', () => { mfUpdTouched = true; })));
+
+    function onMfVerInput() {
+        updPrintRows();
+        const ver = $('mfVer').value.trim().toUpperCase(), code = $('mfCode').value.trim().toUpperCase(), date = $('mfDate').value;
+        const type = $('mfType').value || 'Chính thức', official = type === 'Chính thức';
+        // Trạng thái: tính chung MỌI LOẠI trong cùng mã (bản Tạm mới nhất cũng làm bản trước thành Cũ)
+        const others = D.mf.filter(m => m.code.toUpperCase() === code && m.id !== mfEditId);
+        const maxDate = others.reduce((mx, m) => (m.date > mx ? m.date : mx), '');
+        // Trang Cập nhật MF: chỉ chính thức → chính thức (so với bản CHÍNH THỨC mới nhất cùng mã)
+        const offs = others.filter(m => (m.type || 'Chính thức') === 'Chính thức');
+        const newestOff = offs.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).pop();
+        let show = false;
+        if (!official) show = false;
+        else if (mfOrigVer !== null) show = ver !== String(mfOrigVer).trim().toUpperCase() && (mfById[mfEditId] || {}).type !== 'Tạm' && (mfById[mfEditId] || {}).type !== 'Prototype';
+        else show = !!newestOff && !!date && date > newestOff.date && String(newestOff.ver).trim().toUpperCase() !== ver;
+        $('mfVerNoteRow').style.display = show ? 'flex' : 'none';
+        $('mfVerDateRow').style.display = show ? 'flex' : 'none';
+        const isNew = !code || !date ? null : (date > maxDate || (date === maxDate && mfEditId && (mfById[mfEditId] || {}).stat === 'NEW') || !others.length);
+        const sv = $('mfStatView');
+        if (isNew === null) { sv.className = 'stat-view'; sv.innerHTML = '<span class="muted">Tự động theo ngày hiệu lực</span>'; return; }
+        const dup = others.find(m => String(m.ver).trim().toUpperCase() === ver && m.date === date);
+        sv.className = 'stat-view ' + (isNew ? 'is-new' : 'is-old');
+        sv.innerHTML = dup ? '<span style="color:var(--red); font-weight:700;">⚠️ Trùng mã + phiên bản + ngày hiệu lực với MF đã có</span>'
+            : isNew ? `<span class="badge-new">Mới</span> <small>${others.length ? 'ngày HL mới nhất của mã này — các bản khác (mọi loại) sẽ tự chuyển Cũ' : 'MF đầu tiên của mã này'}</small>`
+                    : `<span class="badge-old">Cũ</span> <small>đã có bản ngày HL mới hơn (${fmtDate(maxDate)})</small>`;
+        if (!official) sv.innerHTML += `<br><small style="color:var(--amber-dark)">MF ${esc(type)}: đổi phiên bản KHÔNG ghi vào trang Cập nhật MF</small>`;
+    }
+    document.addEventListener('DOMContentLoaded', () => $('mfCode').addEventListener('input', onMfVerInput));
+    function openVerNoteModal(id) {
+        const v = (D.verHist || []).find(x => x.id === id); if (!v) return;
+        const m = mfById[v.mfId];
+        $('verHead').innerHTML = `<b>${esc(m ? m.code : v.code)}</b> &nbsp; <span class="ver-flow"><span class="ver-old">${esc(v.verOld || '--')}</span><span class="ver-arrow">➜</span><span class="ver-new">${esc(v.verNew || '--')}</span></span><br>
+            <small>${esc(v.how)}</small>`;
+        $('verNote').value = v.note || ''; $('verDate').value = String(v.time).slice(0, 10);
+        setMsg('verMsg', 'Đổi ngày cập nhật thì số bản cũ / mới của các bộ phận tự tính lại theo ngày mới.', 'ok');
+        openModal('mdVer'); setTimeout(() => $('verNote').focus(), 60);
+    }
+    async function submitVerNote() {
+        const r = await api('saveVerInfo', selected, $('verDate').value, $('verNote').value);
+        if (!r.ok) return setMsg('verMsg', '❌ ' + r.msg, 'err');
+        closeModal('mdVer'); toast('✅ ' + r.msg);
+    }
+    async function deleteSelectedVer() {
+        const v = (D.verHist || []).find(x => x.id === selected); if (!v) return;
+        if (!await confirmBox(`Xóa dòng cập nhật <b>${esc(v.code)}</b> ${esc(v.verOld || '--')} → ${esc(v.verNew || '--')}?<br><small>Chỉ xóa dòng lịch sử, không ảnh hưởng tới MF.</small>`)) return;
+        const r = await api('deleteVerHist', v.id);
+        toast((r.ok ? '✅ ' : '❌ ') + r.msg, !r.ok);
+    }
+    async function seedVer() {
+        if (!await confirmBox('Bổ sung lịch sử từ các MF <b>cùng mã nhưng khác version</b> đang có?<br><small>Phát hành lại cùng version (chỉ đổi ngày hiệu lực) không được tính. Chỉ thêm những dòng còn thiếu, không ghi trùng.</small>')) return;
+        const r = await api('seedVersionHistory');
+        toast((r.ok ? '✅ ' : '❌ ') + r.msg, !r.ok);
+    }
+
+    // ================= MỰC IN =================
+    let inkSub = 'SETS', inkActCode = null, inkActType = null, inkEditCode = null, jobEditId = null;
+    const fmtN = n => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const activeInk = () => (D.inks || []).find(k => k.status === 'Đang dùng (mới)' || k.status === 'Đang dùng (bơm)') || null;
+    const inkPages = (code, phase) => (D.jobs || []).reduce((s, j) => s + (j.ink === code && j.phase === phase ? j.pages : 0), 0);
+    // ===== Định mức: lần mới khác lần bơm; bộ có định mức riêng thì dùng riêng =====
+    const capOf = (k, phase) => (phase === 'Bơm' ? (k.cap2 || (D.inkCfg || {}).cap2) : (k.cap1 || (D.inkCfg || {}).cap1)) || 0;
+    const inkLevel = (used, cap) => { const pct = cap ? used * 100 / cap : 0, w = (D.inkCfg || {}).warn || 80; return !cap ? '' : pct >= 100 ? 'over' : pct >= w ? 'warn' : 'ok'; };
+    function inkLevelText(used, cap) {
+        const lv = inkLevel(used, cap), pct = Math.round(used * 100 / cap);
+        return lv === 'over' ? `<b class="lv-over">${pct}% — vượt định mức, có thể đã hết mực</b>`
+             : lv === 'warn' ? `<b class="lv-warn">${pct}% — sắp hết mực (còn ~${fmtN(cap - used)} trang)</b>`
+             : `<span class="lv-ok">${pct}% · còn ~${fmtN(cap - used)} trang</span>`;
+    }
+    const progBar = (used, cap) => `<span class="prog ${inkLevel(used, cap)}"><span style="width:${Math.min(100, used * 100 / cap)}%"></span></span>`;
+    function progCell(used, cap, active, started) {
+        if (!started && !used) return '';
+        if (!cap) return `<b>${fmtN(used)}</b>`;
+        return `<div class="prog-cell ${active ? 'active' : ''}">${progBar(used, cap)}<small><b>${fmtN(used)}</b> / ${fmtN(cap)} (${Math.round(used * 100 / cap)}%)</small></div>`;
+    }
+    // Dòng tính trước trong popup in: sau khi in thì bộ đang dùng đạt bao nhiêu % định mức
+    function afterPrintText(addPages) {
+        const ink = activeInk(); if (!ink) return '';
+        const ph = ink.status === 'Đang dùng (bơm)' ? 'Bơm' : 'Mới', cap = capOf(ink, ph); if (!cap) return '';
+        const used = inkPages(ink.code, ph) + addPages, lv = inkLevel(used, cap);
+        return `<br>Sau khi in: ${fmtN(used)} / ${fmtN(cap)} trang (${Math.round(used * 100 / cap)}%)` + (lv === 'over' ? ' <b class="lv-over">— vượt định mức</b>' : lv === 'warn' ? ' <b class="lv-warn">— sắp hết mực</b>' : '');
+    }
+    function openInkCfg() {
+        const c = D.inkCfg || {};
+        $('cfgCap1').value = c.cap1 || ''; $('cfgCap2').value = c.cap2 || ''; $('cfgWarn').value = c.warn || 80;
+        setMsg('inkCfgMsg', 'Lần mới thường in được nhiều trang hơn lần bơm. Bộ nào khác loại thì đặt định mức riêng trong ✏️ Sửa bộ mực.', 'ok');
+        openModal('mdInkCfg');
+    }
+    async function submitInkCfg() {
+        const r = await api('saveInkCfg', $('cfgCap1').value, $('cfgCap2').value, $('cfgWarn').value);
+        if (!r.ok) return setMsg('inkCfgMsg', '❌ ' + r.msg, 'err');
+        closeModal('mdInkCfg'); toast('✅ ' + r.msg);
+    }
+    function inkBadge(st) {
+        const cls = { 'Mới - chưa dùng': 'k-new', 'Đang dùng (mới)': 'k-use', 'Đang dùng (bơm)': 'k-use', 'Hết lần mới - chờ bơm': 'k-wait', 'Đã bơm - chờ dùng': 'k-ref', 'Hết hẳn': 'k-done' }[st] || '';
+        return `<span class="ink-badge ${cls}">${esc(st)}</span>`;
+    }
+    function setInkSub(sub) {
+        inkSub = sub; selected = null; currentPage = 1;
+        ['SETS','JOBS'].forEach(x => $('sub' + x).className = 'seg-btn' + (x === sub ? ' on-all' : ''));
+        renderData();
+    }
+    // Mã bộ mực tự tăng: MUC-001, MUC-002 ... (số lớn nhất đang có + 1)
+    function nextInkCode() {
+        let max = 0;
+        (D.inks || []).forEach(k => { const mm = /^MUC-(\d+)$/i.exec(k.code); if (mm) max = Math.max(max, parseInt(mm[1], 10)); });
+        return 'MUC-' + String(max + 1).padStart(3, '0');
+    }
+    function openInkModal(code) {
+        const k = code ? (D.inks || []).find(x => x.code === code) : null;
+        inkEditCode = k ? k.code : null;
+        $('inkTitle').textContent = k ? `✏️ Sửa bộ mực ${k.code}` : '➕ Thêm bộ mực';
+        $('inkCode').value = k ? k.code : nextInkCode(); $('inkDateIn').value = k ? k.dateIn : today(); $('inkNote').value = k ? k.note : '';
+        ['Start1','End1','Refill','Start2','End2'].forEach(f => $('ink' + f).value = k ? (k[f.charAt(0).toLowerCase() + f.slice(1)] || '') : '');
+        $('inkDates').style.display = k ? 'block' : 'none';
+        const cf = D.inkCfg || {};
+        $('inkCap1').value = k ? (k.cap1 || '') : ''; $('inkCap2').value = k ? (k.cap2 || '') : '';
+        $('inkCap1').placeholder = 'Để trống = định mức chung (' + (cf.cap1 ? fmtN(cf.cap1) + ' trang' : 'chưa đặt') + ')';
+        $('inkCap2').placeholder = 'Để trống = định mức chung (' + (cf.cap2 ? fmtN(cf.cap2) + ' trang' : 'chưa đặt') + ')';
+        setMsg('inkMsg', k ? 'Sửa ngày nếu ghi nhầm. Đổi trạng thái dùng các nút ▶️ Dùng / ⛔ Hết / 💧 Đã bơm.' : 'Mã được cấp tự động, tăng dần. Bộ mới ở trạng thái "Mới - chưa dùng" — chọn bộ rồi bấm ▶️ Dùng để bắt đầu in.', 'ok');
+        openModal('mdInk');
+    }
+    async function submitInk() {
+        const o = { code: $('inkCode').value, dateIn: $('inkDateIn').value, note: $('inkNote').value,
+            start1: $('inkStart1').value, end1: $('inkEnd1').value, refill: $('inkRefill').value, start2: $('inkStart2').value, end2: $('inkEnd2').value,
+            cap1: $('inkCap1').value, cap2: $('inkCap2').value };
+        const r = await api('saveInk', o, inkEditCode);
+        if (!r.ok) return setMsg('inkMsg', '❌ ' + r.msg, 'err');
+        if (inkEditCode) { closeModal('mdInk'); toast('✅ ' + r.msg); return; }
+        $('inkCode').value = nextInkCode(); $('inkNote').value = '';
+        setMsg('inkMsg', '✅ ' + r.msg + ' — mã kế tiếp: ' + $('inkCode').value + '. Bấm Lưu để thêm tiếp hoặc Đóng.', 'ok'); $('inkNote').focus();
+    }
+    function inkStep(type) {
+        const k = (D.inks || []).find(x => x.code === selected); if (!k) return;
+        let act = type, title = '', text = '';
+        if (type === 'START') {
+            if (k.status !== 'Mới - chưa dùng' && k.status !== 'Đã bơm - chờ dùng') return toast(`Bộ ${k.code} đang "${k.status}", không bắt đầu dùng được`, true);
+            title = '▶️ Bắt đầu dùng bộ mực';
+            const cur = activeInk();
+            text = `Bắt đầu dùng <b>${esc(k.code)}</b> (${k.status === 'Mới - chưa dùng' ? 'lần mới' : 'lần bơm'}).` + (cur ? `<br><small>Bộ <b>${esc(cur.code)}</b> đang dùng sẽ được báo hết cùng ngày.</small>` : '');
+        } else if (type === 'EMPTY') {
+            if (k.status === 'Đang dùng (mới)') { title = '⛔ Báo hết lần mới'; text = `<b>${esc(k.code)}</b> hết lần mới → chuyển "Hết lần mới - chờ bơm".`; }
+            else if (k.status === 'Đang dùng (bơm)') { title = '⛔ Báo hết lần bơm'; text = `<b>${esc(k.code)}</b> hết lần bơm → "Hết hẳn" (bỏ bộ này).`; }
+            else if (k.status !== 'Hết hẳn') { act = 'DISCARD'; title = '🗑️ Bỏ hẳn bộ mực'; text = `Bỏ hẳn <b>${esc(k.code)}</b> (không bơm / không dùng nữa) → "Hết hẳn".`; }
+            else return toast('Bộ này đã hết hẳn', true);
+        } else if (type === 'REFILL') {
+            if (k.status !== 'Hết lần mới - chờ bơm') return toast('Chỉ bộ "Hết lần mới - chờ bơm" mới bơm được', true);
+            title = '💧 Đã bơm xong'; text = `<b>${esc(k.code)}</b> đã bơm xong → "Đã bơm - chờ dùng". Khi lắp vào máy, bấm ▶️ Dùng.`;
+        }
+        inkActCode = k.code; inkActType = act;
+        $('inkActTitle').textContent = title; $('inkActHead').innerHTML = text; $('inkActDate').value = today();
+        setMsg('inkActMsg', 'Chọn ngày thực tế nếu ghi bù.', 'ok');
+        openModal('mdInkAct');
+    }
+    async function submitInkAct(endCurrent) {
+        const r = await api('inkAction', inkActCode, inkActType, $('inkActDate').value, inkActType === 'START' ? true : !!endCurrent);
+        if (!r.ok) return setMsg('inkActMsg', '❌ ' + r.msg, 'err');
+        closeModal('mdInkAct'); toast('✅ ' + r.msg);
+    }
+    async function deleteSelectedInk() {
+        const k = (D.inks || []).find(x => x.code === selected); if (!k) return;
+        if (!await confirmBox(`Xóa bộ mực <b>${esc(k.code)}</b>?<br><small>Chỉ xóa được bộ chưa có lần in nào.</small>`)) return;
+        const r = await api('deleteInk', k.code); toast((r.ok ? '✅ ' : '❌ ') + r.msg, !r.ok);
+    }
+    function jobMf() {
+        const v = $('jobCode').value.trim().toUpperCase(); if (!v) return null;
+        const hits = D.mf.filter(m => m.code.toUpperCase() === v);
+        return hits.find(m => m.stat === 'NEW') || hits[0] || null;
+    }
+    function jobInfo(codeChanged) {
+        const m = jobMf();
+        if (codeChanged && m && !jobEditId && !(+$('jobPpc').value)) $('jobPpc').value = m.pages || 0;
+        const c = +$('jobCopies').value || 0, p = +$('jobPpc').value || 0;
+        $('jobInfoBox').innerHTML = `= <b>${fmtN(c * p)} trang</b>` + ($('jobCode').value.trim() ? (m ? ` · MF ${esc(m.code)} (${esc(m.ver || '-')})` : ' · <span style="color:var(--amber-dark)">không có MF này — lưu như mã tự do</span>') : '');
+    }
+    function jobInkChanged() {
+        const k = (D.inks || []).find(x => x.code === $('jobInk').value);
+        if (k) $('jobPhase').value = (k.status === 'Đang dùng (bơm)' || k.status === 'Hết hẳn' && k.start2) ? 'Bơm' : 'Mới';
+    }
+    function openJobModal(id) {
+        const j = id ? (D.jobs || []).find(x => x.id === id) : null;
+        jobEditId = j ? j.id : null;
+        $('jobTitle').textContent = j ? '✏️ Sửa lần in' : '➕ Thêm lần in';
+        const cur = activeInk();
+        $('jobInk').innerHTML = '<option value="">— Không gán bộ mực —</option>' + (D.inks || []).map(k => `<option value="${esc(k.code)}">${esc(k.code)} · ${esc(k.status)}</option>`).join('');
+        $('jobDate').value = j ? j.date : today(); $('jobKind').value = j ? j.kind : 'In khác';
+        const m = j ? mfById[j.mfId] : null;
+        $('jobCode').value = j ? (m ? m.code : j.code) : ''; $('jobCopies').value = j ? j.copies : 1; $('jobPpc').value = j ? j.ppc : 0;
+        $('jobInk').value = j ? j.ink : (cur ? cur.code : ''); $('jobPhase').value = j ? (j.phase || 'Mới') : (cur && cur.status === 'Đang dùng (bơm)' ? 'Bơm' : 'Mới');
+        $('jobNote').value = j ? j.note : '';
+        setMsg('jobMsg', j ? 'Sửa số liệu hoặc đổi bộ mực nếu ghi nhầm.' : 'In thêm, in MF mới và cập nhật MF được ghi TỰ ĐỘNG. Dùng ô này cho các lần in khác hoặc ghi bù.', 'ok');
+        jobInfo(); openModal('mdJob');
+    }
+    async function submitJob() {
+        const m = jobMf();
+        const o = { id: jobEditId, date: $('jobDate').value, kind: $('jobKind').value, mfId: m ? m.id : '', code: $('jobCode').value.trim(),
+            copies: $('jobCopies').value, ppc: $('jobPpc').value, ink: $('jobInk').value, phase: $('jobPhase').value, note: $('jobNote').value };
+        const r = await api('saveJob', o);
+        if (!r.ok) return setMsg('jobMsg', '❌ ' + r.msg, 'err');
+        closeModal('mdJob'); toast('✅ ' + r.msg);
+    }
+    async function deleteSelectedJob() {
+        const j = (D.jobs || []).find(x => x.id === selected); if (!j) return;
+        if (!await confirmBox(`Xóa lần in ngày ${fmtDate(j.date)}: <b>${j.copies} × ${j.ppc} = ${fmtN(j.pages)} trang</b>?`)) return;
+        const r = await api('deleteJob', j.id); toast((r.ok ? '✅ ' : '❌ ') + r.msg, !r.ok);
+    }
+
+    // ================= NHÂN VIÊN =================
+    function openEmpModal(code) {
+        const e = code ? D.emps.find(x => x.code === code) : null;
+        empEditCode = e ? e.code : null;
+        $('empTitle').textContent = e ? `✏️ Sửa nhân viên ${e.code}` : '➕ Thêm nhân viên';
+        $('empCode').value = e ? e.code : ''; $('empName').value = e ? e.name : '';
+        $('empDept').value = e ? e.dept : currentDept; $('empStatus').value = e ? e.status : 'Đang làm';
+        setMsg('empMsg', '');
+        openModal('mdEmp');
+    }
+    async function submitEmp() {
+        const o = { code: $('empCode').value, name: $('empName').value, dept: $('empDept').value, status: $('empStatus').value };
+        const r = await api('saveEmp', o, empEditCode);
+        if (!r.ok) return setMsg('empMsg', '❌ ' + r.msg, 'err');
+        if (empEditCode) { closeModal('mdEmp'); toast('✅ ' + r.msg); return; }
+        $('empCode').value = ''; $('empName').value = '';
+        setMsg('empMsg', '✅ ' + r.msg + ' — nhập tiếp hoặc bấm Đóng.', 'ok');
+        $('empCode').focus();
+    }
+    async function deleteSelectedEmp() {
+        const e = D.emps.find(x => x.code === selected); if (!e) return;
+        if (!await confirmBox(`Xóa nhân viên <b>${esc(e.code)} - ${esc(e.name)}</b>?`)) return;
+        const r = await api('deleteEmp', e.code);
+        toast((r.ok ? '✅ ' : '❌ ') + r.msg, !r.ok);
+    }
+
+    // ================= XUẤT EXCEL =================
+    // LƯU Ý: trong chuỗi JS không viết 2 dấu "/" liền nhau (vd http://) — Apps Script có thể cắt
+    // từ đó đến cuối dòng như ghi chú, làm hỏng code. Viết http:\/\/ thay thế.
+    function downloadTableAsExcel(headers, rows, filename) {
+        let html = '<table border="1"><thead><tr>' + headers.map(h => `<th style="background:#1F3A60;color:#fff;">${esc(h)}</th>`).join('') + '</tr></thead><tbody>';
+        rows.forEach(r => html += '<tr>' + r.map(c => `<td style="mso-number-format:'\\@';">${esc(c)}</td>`).join('') + '</tr>');
+        html += '</tbody></table>';
+        const tpl = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http:\/\/www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"></head><body>${html}</body></html>`;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['\ufeff' + tpl], { type: 'application/vnd.ms-excel' }));
+        a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    function exportExcel() {
+        const t = today().replace(/-/g, ''), dp = (currentDept || '').replace(/[^\p{L}\p{N}]+/gu, '_');
+        const R = lastFiltered;
+        if (viewMode === 'OVERVIEW') downloadTableAsExcel(
+            ['STT','Mã MF','Loại','Ver','Ngày HL','Số trang','PO áp dụng', ...D.depts, 'Đang Mượn','Trong Tủ','Tổng','Mất','Dư','Trạng Thái','File PDF','Link email','Ghi chú'],
+            R.map((m, i) => [i + 1, m.code, m.type || 'Chính thức', m.ver, fmtDate(m.date), m.pages || '', m.po, ...D.depts.map(d => deptQty(m.id, d)), holdingQty(m.id), cabinetQty(m), m.total, m.lost, m.surplus, m.stat, m.pdf, mfLink(m), m.note]),
+            `DocuFactory_TongQuan_${t}.xls`);
+        else if (viewMode === 'STOCK') downloadTableAsExcel(
+            ['STT','Mã MF','Version','Ngày HL',`SL đang giữ (${currentDept})`,'Người đang giữ','Trạng Thái','File PDF','Link email'],
+            R.map((m, i) => { const eh = (empHold[currentDept] || {})[m.id] || {};
+                return [i + 1, m.code, m.ver, fmtDate(m.date), deptQty(m.id, currentDept), Object.keys(eh).filter(c => eh[c] > 0).map(c => `${c} ${empName(c)} (${eh[c]})`).join('; '), m.stat === 'OLD' ? 'Cũ' : 'Mới', m.pdf, mfLink(m)]; }),
+            `DocuFactory_BoPhan_${dp}_${t}.xls`);
+        else if (viewMode === 'HISTORY') downloadTableAsExcel(
+            ['STT','Ngày','Mã MF','Version','Ngày HL','Trạng thái','Hành Động','Số Lượng','Ghi chú','Link scan','Mã NV','Tên NV'],
+            R.map((l, i) => { const m = mfById[l.mfId] || {}; return [i + 1, fmtDate(l.date), m.code, m.ver, fmtDate(m.date), m.stat === 'OLD' ? 'Cũ' : 'Mới', l.action, l.qty, l.note, l.link || '', l.empCode, empName(l.empCode) || l.empName]; }),
+            `DocuFactory_MuonTra_${dp}${$('filterFrom').value || $('filterTo').value ? '_' + ($('filterFrom').value || 'dau').replace(/-/g, '') + '-' + ($('filterTo').value || 'nay').replace(/-/g, '') : ''}_${t}.xls`);
+        else if (viewMode === 'EMP') downloadTableAsExcel(['STT','Mã NV','Tên NV','Bộ phận','Trạng thái'],
+            R.map((e, i) => [i + 1, e.code, e.name, e.dept, e.status]), `DocuFactory_NhanVien_${dp}_${t}.xls`);
+        else if (viewMode === 'INK' && inkSub === 'SETS') downloadTableAsExcel(
+            ['Mã mực','Trạng thái','Ngày nhập','Bắt đầu lần mới','Hết lần mới','Trang lần mới','Ngày bơm xong','Bắt đầu lần bơm','Hết lần bơm','Trang lần bơm','Tổng trang','Ghi chú'],
+            R.map(k => { const p1 = inkPages(k.code, 'Mới'), p2 = inkPages(k.code, 'Bơm');
+                return [k.code, k.status, fmtDate(k.dateIn), k.start1 ? fmtDate(k.start1) : '', k.end1 ? fmtDate(k.end1) : '', p1, k.refill ? fmtDate(k.refill) : '', k.start2 ? fmtDate(k.start2) : '', k.end2 ? fmtDate(k.end2) : '', p2, p1 + p2, k.note]; }),
+            `DocuFactory_BoMuc_${t}.xls`);
+        else if (viewMode === 'INK') downloadTableAsExcel(['STT','Ngày in','Loại in','Mã MF','Version','Số bản','Trang/bản','Tổng trang','Bộ mực','Lần dùng','Ghi chú'],
+            R.map((j, i) => { const m = mfById[j.mfId]; return [i + 1, fmtDate(j.date), j.kind, m ? m.code : j.code, j.ver || (m ? m.ver : ''), j.copies, j.ppc, j.pages, j.ink, j.phase, j.note]; }),
+            `DocuFactory_NhatKyIn_${t}.xls`);
+        else if (viewMode === 'VERSION') downloadTableAsExcel(
+            ['STT','Ngày cập nhật','Mã MF','Version cũ','Version mới','Ngày HL cũ','Ngày HL mới', ...D.depts.flatMap(d => [d + ' giữ bản cũ', d + ' đang giữ bản mới']), 'Tổng giữ cũ', 'Tổng đang giữ mới', 'Cách cập nhật','Ghi chú'],
+            R.map((v, i) => { const m = mfById[v.mfId], st = verDeptStats(v); let to = 0, tn = 0;
+                const dv = D.depts.flatMap(d => { to += st[d].old; tn += st[d].nw; return [st[d].old, st[d].nw]; });
+                return [i + 1, v.time, m ? m.code : v.code, v.verOld, v.verNew, fmtDate(v.dateOld), fmtDate(v.dateNew), ...dv, to, tn, v.how, v.note]; }),
+            `DocuFactory_CapNhatMF_${t}.xls`);
+        else downloadTableAsExcel(['Thời gian','Hành động','Đối tượng','Chi tiết'], R.map(a => [a.time, a.action, a.target, a.detail]), `DocuFactory_NhatKy_${t}.xls`);
+    }
+
+    // ================= KHỞI ĐỘNG =================
+    // Hiện lỗi rõ ràng thay vì kẹt ở "Đang tải dữ liệu..."
+    function showFatal(text) {
+        showLoading(false);
+        const el = $('lblUpdateTime');
+        el.innerHTML = `<span style="color:var(--red); font-weight:700;">❌ ${esc(text)}</span> <a href="#" onclick="loadAll(); return false;" style="color:var(--brand); font-weight:700;">↻ Thử lại</a>`;
+        $('gridBody').innerHTML = `<tr><td class="empty-message" style="color:var(--red);">${esc(text)}<br><small>Chụp màn hình dòng lỗi này gửi lại để sửa.</small></td></tr>`;
+    }
+    window.addEventListener('error', e => showFatal(`Lỗi giao diện: ${e.message} (dòng ${e.lineno})`));
+
+    function loadAll() {
+        if (!authToken) { showLoading(false); $('lblUpdateTime').textContent = '🔐 Vui lòng đăng nhập'; return askLogin(); }
+        // Đã "ghi nhớ": hiện ngay dữ liệu lần trước (lưu trên máy), tải bản mới ở nền
+        let usedCache = false;
+        if (rememberMe && !D.mf.length) {
+            try { const c = JSON.parse(localStorage.getItem('df_cache') || 'null'); if (c && c.mf) { setData(c); setLocked(false); usedCache = true; } } catch (e) {}
+        }
+        if (!usedCache) showLoading(true);
+        $('lblUpdateTime').textContent = usedCache ? '⏳ Đang làm mới dữ liệu...' : '⏳ Đang tải dữ liệu...';
+        const t0 = Date.now();
+        const slow = setTimeout(() => { $('lblUpdateTime').textContent = '⏳ Máy chủ đang xử lý, vui lòng chờ thêm...'; }, 20000);
+        google.script.run
+            .withSuccessHandler(raw => {
+                clearTimeout(slow); showLoading(false);
+                let data;
+                try { data = typeof raw === 'string' ? JSON.parse(raw) : raw; }
+                catch (e) { return showFatal('Dữ liệu trả về bị hỏng: ' + e.message); }
+                if (!data) return showFatal('Máy chủ trả về dữ liệu rỗng.');
+                if (data.code === 'LOCKED') {   // chưa đăng nhập / vé hết hạn
+                    hasPw = data.hasPassword !== false; saveToken('');
+                    $('lblUpdateTime').textContent = '🔐 Vui lòng đăng nhập';
+                    return askLogin();
+                }
+                if (data.error) return showFatal('Lỗi máy chủ: ' + data.error);
+                try { setData(data); } catch (e) { return showFatal('Lỗi hiển thị dữ liệu: ' + e.message); }
+                hasPw = data.hasPassword !== false;
+                setLocked(false);
+                if (rememberMe) { try { localStorage.setItem('df_cache', JSON.stringify(data)); } catch (e) {} }
+                console.log('Tải xong sau', Date.now() - t0, 'ms');
+            })
+            .withFailureHandler(e => { clearTimeout(slow); showFatal('Lỗi tải dữ liệu: ' + ((e && e.message) || e)); })
+            .getAllJson(authToken);
+    }
+    // Chưa có vé → hỏi máy chủ đã có mật khẩu chưa, rồi hiện popup đăng nhập bắt buộc
+    function askLogin() {
+        google.script.run
+            .withSuccessHandler(raw => { try { hasPw = JSON.parse(raw).hasPassword; } catch (e) {} openUnlockModal(null, true); })
+            .withFailureHandler(e => showFatal((e && e.message) || String(e)))
+            .lockInfo('');
+    }
+    // Khởi động ngay khi HTML sẵn sàng (KHÔNG chờ window.onload: onload đợi mọi tài nguyên như font,
+    // nếu mạng công ty chặn Google Fonts thì onload không bao giờ chạy → trang kẹt "Đang tải").
+    window.__appStarted = true;
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadAll); else loadAll();
+
+    // Font Be Vietnam Pro tải SAU, không chặn trang; tải không được thì dùng Segoe UI.
+    (function () {
+        const l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.href = 'https:\/\/fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap';
+        document.head.appendChild(l);
+    })();
+</script>
+</body>
+</html>
