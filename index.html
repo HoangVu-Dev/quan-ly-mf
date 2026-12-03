@@ -637,7 +637,24 @@
 
 <script>
     // ================= TRẠNG THÁI =================
-    let D = { depts: [], mf: [], logs: [], emps: [], audit: [], now: '' };
+    let D = { depts: [], mf: [], logs: [], emps: [], now: '' };
+    // Nhật ký hệ thống: chỉ tải khi mở tab này; có giao dịch mới thì đánh dấu cần tải lại (lần mở tab sau)
+    let auditRows = null, auditStale = true, auditLoading = false;
+    function loadAudit() {
+        if (auditLoading) return;
+        auditLoading = true;
+        google.script.run
+            .withSuccessHandler(raw => {
+                auditLoading = false;
+                let r; try { r = JSON.parse(raw); } catch (e) { r = { ok: false, msg: 'Phản hồi không hợp lệ' }; }
+                if (r.code === 'LOGIN') return sessionExpired(r.msg);
+                if (!r.ok) { toast('❌ Tải nhật ký hệ thống lỗi: ' + r.msg, true); auditRows = auditRows || []; }
+                else { auditRows = r.audit; auditStale = false; }
+                if (viewMode === 'AUDIT') renderData();
+            })
+            .withFailureHandler(e => { auditLoading = false; auditRows = auditRows || []; toast('❌ Tải nhật ký hệ thống lỗi: ' + ((e && e.message) || e), true); if (viewMode === 'AUDIT') renderData(); })
+            .getAuditJson(authToken);
+    }
     let mfById = {}, hold = {}, empHold = {}, logsByMf = {}, mfByTriple = {};
     let viewMode = 'OVERVIEW', currentDept = '', actionFilter = 'ALL', showMeta = true, newestFirst = true;   // Ver & Date hiện sẵn ở trang chính
     let selected = null, currentPage = 1, lastFiltered = [];
@@ -710,7 +727,7 @@
     // ================= DỮ LIỆU =================
     function setData(data) {
         if (!data || !Array.isArray(data.mf) || !Array.isArray(data.logs)) throw new Error('thiếu dữ liệu MF / nhật ký');
-        D = data;
+        D = data; auditStale = true;
         $('toolbarRow').style.display = 'flex';
         mfById = {}; hold = {}; empHold = {};
         D.mf.forEach(m => mfById[m.id] = m);
@@ -1229,7 +1246,8 @@
         } else {
             head = `<tr><th style="width:150px;">Thời gian</th><th>Hành động</th><th class="left">Đối tượng</th><th class="left">Chi tiết</th></tr>`;
             colspan = 4;
-            rows = D.audit.filter(a => !kw || (a.action + ' ' + a.target + ' ' + a.detail).toUpperCase().includes(kw));
+            if (auditStale || !auditRows) loadAudit();
+            rows = (auditStale || !auditRows) ? [] : auditRows.filter(a => !kw || (a.action + ' ' + a.target + ' ' + a.detail).toUpperCase().includes(kw));
             renderRow = a => `<tr><td style="font-size:13px;">${esc(a.time)}</td><td><b>${esc(a.action)}</b></td><td class="left">${esc(a.target)}</td><td class="wrap" style="font-size:13px;">${esc(a.detail)}</td></tr>`;
         }
 
@@ -1251,7 +1269,7 @@
         const start = (currentPage - 1) * PAGE_SIZE;
         $('gridBody').innerHTML = rows.length
             ? rows.slice(start, start + PAGE_SIZE).map((r, i) => renderRow(r, start + i + 1)).join('')
-            : `<tr><td colspan="${colspan}" class="empty-message">Không có dữ liệu phù hợp.</td></tr>`;
+            : `<tr><td colspan="${colspan}" class="empty-message">${viewMode === 'AUDIT' && (auditStale || !auditRows) ? '⏳ Đang tải nhật ký hệ thống...' : 'Không có dữ liệu phù hợp.'}</td></tr>`;
         renderPagination(rows.length, totalPages);
         updateSelButtons();
     }
