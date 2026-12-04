@@ -1586,7 +1586,7 @@
         if (!official) show = false;
         else if (mfOrigVer !== null && (mfById[mfEditId] || {}).type === 'Chờ áp dụng')   // Chờ áp dụng → Chính thức: so với bản chính thức mới nhất
             show = !!newestOff && !!date && date > newestOff.date && String(newestOff.ver).trim().toUpperCase() !== ver && ver === String(mfOrigVer).trim().toUpperCase();
-        else if (mfOrigVer !== null) show = ver !== String(mfOrigVer).trim().toUpperCase() && (mfById[mfEditId] || {}).type !== 'Tạm' && (mfById[mfEditId] || {}).type !== 'Prototype';
+        else if (mfOrigVer !== null) show = false;   // sửa version / ngày trên chính dòng này: không ghi trang Cập nhật MF
         else show = !!newestOff && !!date && date > newestOff.date && String(newestOff.ver).trim().toUpperCase() !== ver;
         $('mfVerNoteRow').style.display = show ? 'flex' : 'none';
         $('mfVerDateRow').style.display = show ? 'flex' : 'none';
@@ -1606,6 +1606,8 @@
             : isNew ? `<span class="badge-new">Mới</span> <small>${others.length ? 'ngày HL mới nhất của mã này — các bản khác (mọi loại) sẽ tự chuyển Cũ' : 'MF đầu tiên của mã này'}</small>`
                     : `<span class="badge-old">Cũ</span> <small>đã có bản ngày HL mới hơn (${fmtDate(maxDate)})</small>`;
         if (!official) sv.innerHTML += `<br><small style="color:var(--amber-dark)">MF ${esc(type)}: đổi phiên bản KHÔNG ghi vào trang Cập nhật MF</small>`;
+        else if (mfOrigVer !== null && ver !== String(mfOrigVer).trim().toUpperCase() && (mfById[mfEditId] || {}).type !== 'Chờ áp dụng')
+            sv.innerHTML += `<br><small style="color:var(--amber-dark)">Sửa version trên chính dòng này: KHÔNG ghi trang Cập nhật MF. Muốn ghi lần cập nhật thì dùng ➕ Thêm MF (tạo dòng mới).</small>`;
     }
     document.addEventListener('DOMContentLoaded', () => $('mfCode').addEventListener('input', onMfVerInput));
     function openVerNoteModal(id) {
