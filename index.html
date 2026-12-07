@@ -6,15 +6,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DocuFactory - Quản lý MF</title>
 <!-- ===================== CẤU HÌNH KHI ĐẶT GIAO DIỆN TRÊN GITHUB PAGES =====================
-     Dán link Web App của Apps Script (kết thúc bằng /exec) vào giữa 2 dấu nháy bên dưới.
-     Bản index.html để trong Apps Script thì KHÔNG cần sửa dòng này (ở đó app dùng google.script.run). -->
+     Link Web App (/exec) để ở file RIÊNG "config.js" nằm cạnh index.html trên GitHub:
+         window.API_URL = 'https:...dán link /exec...';
+     → Mỗi lần cập nhật chỉ cần thay index.html, KHÔNG phải dán lại link.
+     Bản index.html để trong Apps Script không dùng config.js (ở đó app gọi thẳng google.script.run). -->
 <script>
-    window.API_URL = 'DAN_LINK_WEB_APP_VAO_DAY';
+    window.__onGoogle = !!(window.google && window.google.script && window.google.script.run);
+    // Ngoài Google (GitHub): nạp config.js ngay tại chỗ, trước khi app chạy
+    if (!window.__onGoogle) document.write('<script src="config.js"><\/script>');
 </script>
 <script>
     // Cầu nối: ngoài Google (GitHub) không có google.script.run → tự tạo bản thay thế gọi API bằng fetch.
     // Nhờ vậy phần còn lại của app giữ nguyên cách gọi google.script.run.<hàm>(...).
-    window.__onGoogle = !!(window.google && window.google.script && window.google.script.run);
     if (!window.__onGoogle) {
         window.google = window.google || {};
         window.google.script = {
@@ -26,7 +29,7 @@
                     if (fn === 'withUserObject') return function () { return p; };
                     return function () {
                         var args = Array.prototype.slice.call(arguments);
-                        if (!/^https:/.test(window.API_URL || '')) { fail(new Error('Chưa dán link Web App vào API_URL ở đầu file index.html')); return; }
+                        if (!/^https:/.test(window.API_URL || '')) { fail(new Error('Chưa có link Web App: tạo file config.js cạnh index.html với nội dung  window.API_URL = (link /exec);')); return; }
                         fetch(window.API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
                             .then(function (r) { if (!r.ok) throw new Error('Máy chủ trả lỗi HTTP ' + r.status); return r.text(); })
                             .then(function (t) { ok(t); })
