@@ -9,7 +9,7 @@
      Dán link Web App của Apps Script (kết thúc bằng /exec) vào giữa 2 dấu nháy bên dưới.
      Bản index.html để trong Apps Script thì KHÔNG cần sửa dòng này (ở đó app dùng google.script.run). -->
 <script>
-    window.API_URL = 'https://script.google.com/macros/s/AKfycbzUb8IiTqLqTtrlbG_ldg4a3Mqauy1F0uHXhhk0IsytG1mGcjiqTzH4el3YGyY0eXPhhA/exec';
+    window.API_URL = 'DAN_LINK_WEB_APP_VAO_DAY';
 </script>
 <script>
     // Cầu nối: ngoài Google (GitHub) không có google.script.run → tự tạo bản thay thế gọi API bằng fetch.
@@ -230,6 +230,15 @@
     body.is-locked .act-write .btn { filter: grayscale(.85); opacity: .5; }
     body.is-locked .act-write .btn:hover { transform: none; }
     .pw-input { letter-spacing: 2px; }
+    th.col-chk, td.col-chk { width: 34px; padding-left: 6px !important; padding-right: 0 !important; }
+    .col-chk input { width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; vertical-align: middle; }
+    #gridBody tr.picked td { background: #FFF6E3; }
+    .scan-list { max-height: 190px; overflow: auto; border: 1px solid #E3E8E5; border-radius: 8px; padding: 6px 10px; font-size: 13px; margin-bottom: 10px; background: #FAFBFA; }
+    .scan-list div { padding: 3px 0; border-bottom: 1px dashed #E6EBE8; }
+    .scan-list div:last-child { border-bottom: 0; }
+    .scan-seg { display: flex; gap: 6px; justify-content: center; margin: 4px 0 10px; }
+    .scan-seg button { border: 1px solid var(--brand-border); background: #fff; color: var(--ink-2); padding: 6px 12px; border-radius: 8px; font-weight: 700; cursor: pointer; font-family: inherit; }
+    .scan-seg button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
     .pin-input { -webkit-text-security: disc; }   /* ô chữ thường nhưng hiện dấu chấm: trình duyệt không hỏi lưu mật khẩu */
     .remember { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 2px 0 6px; cursor: pointer; }
     .remember input { width: 16px; height: 16px; accent-color: var(--brand); }
@@ -368,6 +377,7 @@
             <button class="btn btn-light sel-need" onclick="moveSelected(-1)" title="Đưa dòng đang chọn lên trên (phím tắt Alt + ↑)">⬆ Lên</button>
             <button class="btn btn-light sel-need" onclick="moveSelected(1)" title="Đưa dòng đang chọn xuống dưới (phím tắt Alt + ↓)">⬇ Xuống</button>
             <button class="btn btn-red sel-need" onclick="deleteSelectedLog()">🗑️ Xóa</button>
+            <button class="btn btn-amber" id="btnScanMulti" onclick="openScanModal()" disabled title="Tích ô ☐ ở đầu các dòng rồi bấm để gán chung 1 file scan">📎 Gán scan (<span id="pickCount">0</span>)</button>
         </div>
         <div id="actINKSETS" class="grp act-write">
             <button class="btn btn-green" onclick="openInkModal()">➕ Thêm bộ mực</button>
@@ -504,6 +514,24 @@
         <div class="form-row"><label>Link file scan</label><input id="logLink" placeholder="Link PDF phiếu mượn/trả đã scan"></div>
     </div>
     <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdLog')">Đóng</button><button class="btn btn-green" onclick="submitLog()">💾 Lưu</button></div>
+</div></div>
+
+<!-- ============ POPUP GÁN 1 FILE SCAN CHO NHIỀU DÒNG ============ -->
+<div id="mdScan" class="modal-bg"><div class="modal" style="max-width:560px;">
+    <div class="modal-head"><span id="scanTitle">📎 Gán file scan</span><button class="x" onclick="closeModal('mdScan')">✖</button></div>
+    <div class="modal-body">
+        <div id="scanMsg" class="msg"></div>
+        <div id="scanList" class="scan-list"></div>
+        <div class="seg scan-seg">
+            <button type="button" id="scanModeFile" class="on" onclick="setScanMode('file')">📤 Tải file lên Drive</button>
+            <button type="button" id="scanModeLink" onclick="setScanMode('link')">🔗 Dán link có sẵn</button>
+        </div>
+        <div class="form-row" id="scanFileRow"><label>File scan</label><input id="scanFile" type="file" accept=".pdf,image/*"></div>
+        <div class="form-row" id="scanLinkRow" style="display:none;"><label>Link file scan</label><input id="scanLink" placeholder="Dán link PDF (để trống = bỏ link ở các dòng đã chọn)"></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdScan')">Đóng</button>
+        <button class="btn btn-light" onclick="clearPicks(); closeModal('mdScan');">Bỏ chọn tất cả</button>
+        <button class="btn btn-green" onclick="submitScan()">💾 Gán cho các dòng đã chọn</button></div>
 </div></div>
 
 <!-- ============ POPUP NHÂN VIÊN ============ -->
@@ -783,10 +811,10 @@
         const list = D.depts;
         bar.innerHTML = list.map(d => `<button class="dept-btn ${d === currentDept ? 'active' : ''}" onclick="selectDept('${esc(d)}')">${d ? '⚙️ ' + esc(d) : '🏭 Tất cả'}</button>`).join('');
     }
-    function selectDept(d) { currentDept = d; resetPage(); }
+    function selectDept(d) { currentDept = d; clearPicks(true); resetPage(); }
 
     function switchMode(mode) {
-        viewMode = mode; selected = null; currentPage = 1;
+        viewMode = mode; selected = null; currentPage = 1; clearPicks(true);
         document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
         $('tab-' + mode).classList.add('active');
         $('txtSearch').placeholder = { OVERVIEW: '🔍 Tìm mã MF / PO...', STOCK: '🔍 Tìm mã MF...', HISTORY: '🔍 Mã MF / mã NV / tên...', INK: '🔍 Mã mực / mã MF / ghi chú...', VERSION: '🔍 Mã MF / version / ghi chú...', EMP: '🔍 Mã NV / tên...', AUDIT: '🔍 Tìm trong nhật ký...' }[mode];
@@ -825,6 +853,12 @@
     document.addEventListener('DOMContentLoaded', () => {
         $('gridBody').addEventListener('click', e => {
             if (e.target.closest('a')) return;
+            if (e.target.closest('.col-chk')) {                 // ô tích chọn nhiều dòng (gán file scan)
+                const cb = e.target.closest('.col-chk').querySelector('input.pick');
+                if (cb && e.target !== cb) cb.checked = !cb.checked;
+                if (cb) togglePick(cb.dataset.id, cb.checked, cb.closest('tr'));
+                return;
+            }
             const tr = e.target.closest('tr[data-id]'); if (!tr) return;
             selected = tr.dataset.id;
             document.querySelectorAll('#gridBody tr.selected').forEach(x => x.classList.remove('selected'));
@@ -832,6 +866,7 @@
             updateSelButtons();
         });
         $('gridBody').addEventListener('dblclick', e => {
+            if (e.target.closest('.col-chk')) return;
             const tr = e.target.closest('tr[data-id]'); if (!tr) return;
             selected = tr.dataset.id;
             if (!isUnlocked && ['OVERVIEW','HISTORY','EMP','VERSION','INK'].includes(viewMode)) return openUnlockModal();
@@ -1036,7 +1071,84 @@
         else if (e.key === 'ArrowDown') { e.preventDefault(); moveSelected(1); }
     });
 
-    function updateSelButtons() { document.querySelectorAll('.sel-need').forEach(b => b.disabled = !selected); }
+    function updateSelButtons() { document.querySelectorAll('.sel-need').forEach(b => b.disabled = !selected); updatePickUi(); }
+
+    // ================= CHỌN NHIỀU DÒNG → GÁN CHUNG 1 FILE SCAN =================
+    const scanPick = new Set();
+    let scanMode = 'file';
+    function updatePickUi() {
+        if (!$('pickCount')) return;
+        // bỏ các dòng không còn (đã xóa / khác bộ phận)
+        scanPick.forEach(id => { const l = D.logs.find(x => x.id === id); if (!l || l.dept !== currentDept) scanPick.delete(id); });
+        $('pickCount').textContent = scanPick.size;
+        $('btnScanMulti').disabled = !scanPick.size;
+        const all = $('pickAll');
+        if (all) {
+            const boxes = [...document.querySelectorAll('#gridBody input.pick')];
+            const on = boxes.filter(b => b.checked).length;
+            all.checked = boxes.length > 0 && on === boxes.length;
+            all.indeterminate = on > 0 && on < boxes.length;
+        }
+    }
+    function togglePick(id, on, tr) {
+        on ? scanPick.add(id) : scanPick.delete(id);
+        if (tr) tr.classList.toggle('picked', on);
+        updatePickUi();
+    }
+    function clearPicks(silent) {
+        scanPick.clear();
+        document.querySelectorAll('#gridBody input.pick').forEach(b => { b.checked = false; b.closest('tr').classList.remove('picked'); });
+        if (!silent) updatePickUi(); else if ($('pickCount')) { $('pickCount').textContent = 0; $('btnScanMulti').disabled = true; }
+    }
+    document.addEventListener('change', e => {
+        if (e.target.id !== 'pickAll') return;
+        const on = e.target.checked;
+        document.querySelectorAll('#gridBody input.pick').forEach(b => { b.checked = on; togglePick(b.dataset.id, on, b.closest('tr')); });
+    });
+    function setScanMode(mode) {
+        scanMode = mode;
+        $('scanModeFile').classList.toggle('on', mode === 'file'); $('scanModeLink').classList.toggle('on', mode === 'link');
+        $('scanFileRow').style.display = mode === 'file' ? 'flex' : 'none';
+        $('scanLinkRow').style.display = mode === 'link' ? 'flex' : 'none';
+    }
+    function openScanModal() {
+        const list = D.logs.filter(l => scanPick.has(l.id))
+            .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.seq - b.seq);
+        if (!list.length) return toast('Hãy tích chọn ít nhất 1 dòng.', true);
+        $('scanTitle').textContent = `📎 Gán 1 file scan cho ${list.length} dòng — ${currentDept}`;
+        $('scanList').innerHTML = list.map(l => {
+            const m = mfById[l.mfId];
+            return `<div>${fmtDate(l.date)} · <b>${esc(m ? m.code : '(MF đã xóa)')}</b> ${esc(m ? m.ver : '')} · ${esc(l.action)} ${l.qty} · ${esc(l.empCode)} ${esc(empName(l.empCode) || l.empName || '')}${l.link ? ' · <span style="color:var(--amber-dark)">đã có scan</span>' : ''}</div>`;
+        }).join('');
+        const had = list.filter(l => l.link).length;
+        setMsg('scanMsg', had ? `⚠️ ${had} dòng đã có file scan — sẽ được thay bằng file mới.` : 'Chọn file PDF / ảnh scan phiếu mượn-trả: tất cả dòng trên sẽ nhận chung file này.', had ? 'err' : 'ok');
+        $('scanFile').value = ''; $('scanLink').value = '';
+        setScanMode('file');
+        openModal('mdScan');
+    }
+    async function submitScan() {
+        const ids = [...scanPick];
+        if (!ids.length) return setMsg('scanMsg', '❌ Chưa chọn dòng nào.', 'err');
+        let r;
+        if (scanMode === 'link') {
+            r = await api('setScanLink', currentDept, ids, $('scanLink').value.trim());
+        } else {
+            const f = $('scanFile').files[0];
+            if (!f) return setMsg('scanMsg', '❌ Chưa chọn file.', 'err');
+            if (f.size > 20 * 1024 * 1024) return setMsg('scanMsg', '❌ File lớn hơn 20 MB — hãy scan độ phân giải thấp hơn.', 'err');
+            setMsg('scanMsg', `⏳ Đang tải "${f.name}" (${(f.size / 1048576).toFixed(1)} MB) lên Drive...`, 'ok');
+            const b64 = await new Promise((res, rej) => {
+                const rd = new FileReader();
+                rd.onload = () => res(String(rd.result).split(',')[1] || '');
+                rd.onerror = () => rej(rd.error);
+                rd.readAsDataURL(f);
+            }).catch(e => { setMsg('scanMsg', '❌ Không đọc được file: ' + e, 'err'); return null; });
+            if (b64 === null) return;
+            r = await api('uploadScan', currentDept, ids, f.name, f.type || 'application/pdf', b64);
+        }
+        if (!r || !r.ok) return setMsg('scanMsg', '❌ ' + ((r && r.msg) || 'Lỗi'), 'err');
+        clearPicks(); closeModal('mdScan'); toast('✅ ' + r.msg);
+    }
 
     // ================= RENDER =================
     const statBadge = m => !m ? '' : m.stat === 'OLD' ? '<span class="badge-old">Cũ</span>' : m.stat === 'WAIT' ? '<span class="badge-wait">Chờ</span>' : '<span class="badge-new">Mới</span>';
@@ -1134,9 +1246,9 @@
             };
 
         } else if (viewMode === 'HISTORY') {
-            head = `<tr><th class="col-stt">STT</th><th>Ngày</th><th class="left">Mã MF</th><th>Version</th><th>Ngày HL</th><th>Trạng thái</th>
+            head = `<tr><th class="col-chk"><input type="checkbox" id="pickAll" title="Chọn / bỏ chọn tất cả dòng đang hiện (để gán chung 1 file scan)"></th><th class="col-stt">STT</th><th>Ngày</th><th class="left">Mã MF</th><th>Version</th><th>Ngày HL</th><th>Trạng thái</th>
                 <th>Action</th><th>SL</th><th class="left">Ghi chú</th><th title="File scan phiếu mượn/trả">📄 Scan</th><th class="left">Người mượn / trả</th></tr>`;
-            colspan = 11;
+            colspan = 12;
             let fFrom = $('filterFrom').value, fTo = $('filterTo').value;
             if (fFrom && fTo && fFrom > fTo) { const t = fFrom; fFrom = fTo; fTo = t; }
             rows = D.logs.filter(l => {
@@ -1156,7 +1268,8 @@
                 const m = mfById[l.mfId];
                 const who = l.empCode ? `<b>${esc(l.empCode)}</b> - ${esc(empName(l.empCode) || l.empName)}` : '<span class="muted">(chưa ghi)</span>';
                 const st = statBadge(m);
-                return `<tr ${rowAttr(l.id, m && m.stat === 'OLD')}><td class="col-stt">${i}</td><td>${fmtDate(l.date)}</td>
+                const pk = scanPick.has(l.id);
+                return `<tr ${rowAttr(l.id, m && m.stat === 'OLD').replace('class="', 'class="' + (pk ? 'picked ' : ''))}><td class="col-chk"><input type="checkbox" class="pick" data-id="${esc(l.id)}"${pk ? ' checked' : ''}></td><td class="col-stt">${i}</td><td>${fmtDate(l.date)}</td>
                     <td class="col-mf"><span>${esc(m ? m.code : '(MF đã xóa)')}</span>${typeTag(m)}</td>
                     <td>${esc(m ? m.ver : '')}</td><td style="font-size:13px;">${m ? fmtDate(m.date) : ''}</td><td>${st}</td>
                     <td>${l.action === 'Trả' ? '<span class="badge-return">Trả</span>' : '<span class="badge-borrow">Mượn</span>'}</td>
