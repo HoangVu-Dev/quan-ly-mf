@@ -455,13 +455,11 @@
         <div class="form-row"><label>Version</label><input id="mfVer" autocomplete="off" oninput="onMfVerInput()"></div>
         <div class="form-row"><label>Ngày hiệu lực</label><input id="mfDate" type="date" oninput="onMfVerInput()" onchange="onMfVerInput()"></div>
         <div class="form-row" id="mfTotalRow"><label>Số bản in</label>
-            <div class="qty-wrap"><button type="button" onclick="step('mfTotal',-1,0)">▼</button><input id="mfTotal" type="number" min="0" value="0" oninput="updPrintInfo()"><button type="button" onclick="step('mfTotal',1,0)">▲</button></div></div>
+            <div class="qty-wrap"><button type="button" onclick="step('mfTotal',-1,0); updPrintInfo()">▼</button><input id="mfTotal" type="number" min="0" value="0" oninput="updPrintInfo()"><button type="button" onclick="step('mfTotal',1,0); updPrintInfo()">▲</button></div></div>
         <div class="form-row"><label>📄 Số trang / bản</label>
             <div class="qty-wrap"><button type="button" onclick="step('mfPages',-1,0); onMfVerInput()">▼</button><input id="mfPages" type="number" min="0" value="0" oninput="onMfVerInput()"><button type="button" onclick="step('mfPages',1,0); onMfVerInput()">▲</button></div></div>
-        <div class="form-row print-upd" id="mfUpdCopiesRow" style="display:none;"><label>🖨️ Số bản cần cập nhật</label>
-            <div class="qty-wrap"><button type="button" onclick="step('mfUpdCopies',-1,0); updPrintInfo()">▼</button><input id="mfUpdCopies" type="number" min="0" value="0" oninput="updPrintInfo()"><button type="button" onclick="step('mfUpdCopies',1,0); updPrintInfo()">▲</button></div></div>
         <div class="form-row print-upd" id="mfUpdPagesRow" style="display:none;"><label id="mfUpdPagesLbl">🖨️ Số trang cập nhật</label>
-            <div class="qty-wrap"><button type="button" onclick="step('mfUpdPages',-1,0); updPrintInfo()">▼</button><input id="mfUpdPages" type="number" min="0" value="0" oninput="updPrintInfo()"><button type="button" onclick="step('mfUpdPages',1,0); updPrintInfo()">▲</button></div></div>
+            <div class="qty-wrap"><button type="button" onclick="step('mfUpdPages',-1,0); updPrintInfo()">▼</button><input id="mfUpdPages" type="number" min="0" value="" placeholder="0 = in toàn bộ" oninput="updPrintInfo()"><button type="button" onclick="step('mfUpdPages',1,0); updPrintInfo()">▲</button></div></div>
         <div id="mfPrintInfo" class="info-box" style="display:none;"></div>
         <div class="form-row"><label>Trạng thái</label><div id="mfStatView" class="stat-view" title="Tự động: trong cùng mã MF, bản có ngày hiệu lực mới nhất là Mới, các bản khác là Cũ"></div></div>
         <div class="form-row ver-extra" id="mfVerDateRow" style="display:none;"><label>🔄 Ngày cập nhật</label><input id="mfVerDate" type="date" title="Ngày lên version (chọn ngày cũ nếu cập nhật bù)"></div>
@@ -1416,14 +1414,14 @@
         $('mfLink').value = m ? m.link : ''; $('mfNote').value = m ? m.note : ''; $('mfPo').value = m ? m.po : ''; $('mfType').value = m ? (m.type || 'Chính thức') : 'Chính thức'; $('mfPdf').value = m ? m.pdf : '';
         $('mfTotalRow').style.display = m ? 'none' : 'flex';
         $('mfVerNote').value = ''; $('mfVerDate').value = today(); mfOrigVer = m ? m.ver : null;
-        $('mfPages').value = m ? (m.pages || 0) : 0; mfUpdTouched = false; onMfVerInput();
+        $('mfPages').value = m ? (m.pages || 0) : 0; mfUpdTouched = false; $('mfUpdPages').value = ''; onMfVerInput();
         setMsg('mfMsg', m ? 'Đổi Mã MF ở đây thì toàn bộ lịch sử ở các bộ phận đổi theo. Số bản: dùng nút 🔢 Số lượng.' : '', 'ok');
         openModal('mdMf');
     }
     async function submitMf() {
         const o = { id: mfEditId, code: $('mfCode').value, ver: $('mfVer').value, date: $('mfDate').value,
             total: $('mfTotal').value, link: $('mfLink').value, note: $('mfNote').value, po: $('mfPo').value, type: $('mfType').value, pdf: $('mfPdf').value.trim(), verNote: $('mfVerNote').value, verDate: $('mfVerDate').value,
-            pages: $('mfPages').value, updCopies: mfUpdShown ? $('mfUpdCopies').value : 0, updPages: mfUpdShown ? $('mfUpdPages').value : 0 };
+            pages: $('mfPages').value, updPages: mfUpdShown ? $('mfUpdPages').value : 0 };
         const r = await api('saveMF', o);
         if (!r.ok) return setMsg('mfMsg', '❌ ' + r.msg, 'err');
         if (mfEditId) { closeModal('mdMf'); toast('✅ ' + r.msg); return; }
@@ -1652,40 +1650,35 @@
     let mfUpdShown = false, mfUpdTouched = false;
     const existingCopies = m => Math.max(0, (m.total || 0) + (m.surplus || 0) - (m.lost || 0));
     function updPrintRows() {
-        const ver = $('mfVer').value.trim().toUpperCase(), code = $('mfCode').value.trim().toUpperCase();
+        const code = $('mfCode').value.trim().toUpperCase();
+        // Chỉ khi ➕ Thêm MF trùng mã (= cập nhật). Sửa trên chính dòng thì không ghi lần in.
         let base = null;
-        if (mfEditId) { const o = mfById[mfEditId]; if (o && String(o.ver).trim().toUpperCase() !== ver) base = o; }
-        else if (code) {
-            // Thêm MF trùng mã = CẬP NHẬT: đổi version, hoặc giữ version chỉ đổi ngày HL (thay vài trang + trang đầu)
-            const newest = D.mf.filter(m => m.code.toUpperCase() === code).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).pop();
-            if (newest) base = newest;
-        }
+        if (!mfEditId && code)
+            base = D.mf.filter(m => m.code.toUpperCase() === code).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).pop() || null;
         mfUpdShown = !!base;
-        const sameVer = !!base && String(base.ver).trim().toUpperCase() === ver;
-        $('mfUpdCopiesRow').style.display = base ? 'flex' : 'none';
         $('mfUpdPagesRow').style.display = base ? 'flex' : 'none';
-        $('mfUpdPagesLbl').textContent = sameVer ? '🖨️ Số trang thay (kể cả trang đầu)' : '🖨️ Số trang cập nhật';
-        if (base && !mfUpdTouched) {
-            if (!mfEditId && !(+$('mfPages').value) && base.pages) $('mfPages').value = base.pages;   // lấy số trang / bản của bản trước
-            $('mfUpdCopies').value = existingCopies(base);
-            // Giữ version: mặc định chỉ thay trang đầu (1 trang) — sửa lại theo số trang thực tế cần thay
-            $('mfUpdPages').value = sameVer ? 1 : (+$('mfPages').value || base.pages || 0);
-        }
+        $('mfUpdPagesLbl').textContent = '🖨️ Số trang cập nhật / bản';
+        if (base && !mfUpdTouched && !(+$('mfPages').value) && base.pages) $('mfPages').value = base.pages;   // lấy số trang / bản của bản trước
         updPrintInfo();
     }
     function updPrintInfo() {
         const box = $('mfPrintInfo'), ink = activeInk();
         let copies, ppc, label;
-        if (mfUpdShown) { copies = +$('mfUpdCopies').value || 0; ppc = +$('mfUpdPages').value || 0; label = 'In cập nhật'; }
-        else if (!mfEditId) { copies = +$('mfTotal').value || 0; ppc = +$('mfPages').value || 0; label = 'In MF mới'; }
-        else { box.style.display = 'none'; return; }
+        if (mfEditId) { box.style.display = 'none'; return; }
+        copies = +$('mfTotal').value || 0;
+        if (mfUpdShown) {
+            // Số trang cập nhật trống / 0 = in mới toàn bộ (số bản in × số trang / bản); có số = số bản in × số đó
+            const up = +$('mfUpdPages').value || 0;
+            ppc = up > 0 ? up : (+$('mfPages').value || 0);
+            label = up > 0 ? 'In cập nhật' : 'In cập nhật (toàn bộ)';
+        } else { ppc = +$('mfPages').value || 0; label = 'In MF mới'; }
         if (!copies) { box.style.display = 'none'; return; }
         box.style.display = 'block';
         box.innerHTML = `🖨️ ${label}: ${copies} bản × ${ppc} trang = <b>${fmtN(copies * ppc)} trang</b> · ` +
             (ink ? `mực <b>${esc(ink.code)}</b> (${ink.status === 'Đang dùng (bơm)' ? 'lần bơm' : 'lần mới'})` : '<span style="color:var(--red)">chưa có bộ mực đang dùng</span>') +
             (!ppc ? ' · <span style="color:var(--red)">chưa nhập số trang</span>' : '') + afterPrintText(copies * ppc);
     }
-    document.addEventListener('DOMContentLoaded', () => ['mfUpdCopies','mfUpdPages'].forEach(id => $(id).addEventListener('input', () => { mfUpdTouched = true; })));
+    document.addEventListener('DOMContentLoaded', () => ['mfUpdPages','mfPages'].forEach(id => $(id).addEventListener('input', () => { mfUpdTouched = true; })));
 
     function onMfVerInput() {
         updPrintRows();
