@@ -1416,10 +1416,10 @@
         $('mfCode').value = m ? m.code : ''; $('mfVer').value = m ? m.ver : '';
         $('mfDate').value = m ? m.date : today(); $('mfTotal').value = m ? m.total : 0;
         $('mfLink').value = m ? m.link : ''; $('mfNote').value = m ? m.note : ''; $('mfPo').value = m ? m.po : ''; $('mfType').value = m ? (m.type || 'Chính thức') : 'Chính thức'; $('mfPdf').value = m ? m.pdf : '';
-        $('mfTotalRow').style.display = m ? 'none' : 'flex';
+        $('mfTotalRow').style.display = 'flex';   // sửa MF cũng sửa được số bản (tăng → ghi In thêm ở trang Mực in)
         $('mfVerNote').value = ''; $('mfVerDate').value = today(); mfOrigVer = m ? m.ver : null;
         $('mfPages').value = m ? (m.pages || 0) : 0; mfUpdTouched = false; $('mfUpdPages').value = ''; onMfVerInput();
-        setMsg('mfMsg', m ? 'Đổi Mã MF ở đây thì toàn bộ lịch sử ở các bộ phận đổi theo. Số bản: dùng nút 🔢 Số lượng.' : '', 'ok');
+        setMsg('mfMsg', m ? 'Đổi Mã MF ở đây thì toàn bộ lịch sử ở các bộ phận đổi theo. Sửa Số bản chỉ là điều chỉnh, không ghi lần in.' : '', 'ok');
         openModal('mdMf');
     }
     async function submitMf() {
@@ -1676,28 +1676,18 @@
         let base = null;
         if (!mfEditId && code)
             base = D.mf.filter(m => m.code.toUpperCase() === code).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).pop() || null;
-        mfUpdShown = !!base;
-        $('mfUpdPagesRow').style.display = base ? 'flex' : 'none';
-        $('mfUpdPagesLbl').textContent = '🖨️ Số trang cập nhật / bản';
+        mfUpdShown = !!base;          // trùng mã = cập nhật: không tự ghi lần in (ghi ở trang Mực in)
+        $('mfUpdPagesRow').style.display = 'none';
         if (base && !mfUpdTouched && !(+$('mfPages').value) && base.pages) $('mfPages').value = base.pages;   // lấy số trang / bản của bản trước
         updPrintInfo();
     }
     function updPrintInfo() {
-        const box = $('mfPrintInfo'), ink = activeInk();
-        let copies, ppc, label;
-        if (mfEditId) { box.style.display = 'none'; return; }
-        copies = +$('mfTotal').value || 0;
-        if (mfUpdShown) {
-            // Số trang cập nhật trống / 0 = in mới toàn bộ (số bản in × số trang / bản); có số = số bản in × số đó
-            const up = +$('mfUpdPages').value || 0;
-            ppc = up > 0 ? up : (+$('mfPages').value || 0);
-            label = up > 0 ? 'In cập nhật' : 'In cập nhật (toàn bộ)';
-        } else { ppc = +$('mfPages').value || 0; label = 'In MF mới'; }
-        if (!copies) { box.style.display = 'none'; return; }
+        // Thêm / Sửa MF không ghi lần in: mọi lần in nhập tay ở trang Mực in (hoặc nút 🔢 Số lượng → In thêm)
+        const box = $('mfPrintInfo');
         box.style.display = 'block';
-        box.innerHTML = `🖨️ ${label}: ${copies} bản × ${ppc} trang = <b>${fmtN(copies * ppc)} trang</b> · ` +
-            (ink ? `mực <b>${esc(ink.code)}</b> (${ink.status === 'Đang dùng (bơm)' ? 'lần bơm' : 'lần mới'})` : '<span style="color:var(--red)">chưa có bộ mực đang dùng</span>') +
-            (!ppc ? ' · <span style="color:var(--red)">chưa nhập số trang</span>' : '') + afterPrintText(copies * ppc);
+        box.innerHTML = mfEditId
+            ? '✏️ Sửa MF chỉ điều chỉnh số liệu (kể cả số bản) — <b>không ghi lần in</b>.'
+            : '🖨️ Thêm MF <b>không tự ghi lần in</b> — nếu có in, ghi số bản × số trang ở trang 🖨️ Mực in → ➕ Thêm lần in.';
     }
     document.addEventListener('DOMContentLoaded', () => ['mfUpdPages','mfPages'].forEach(id => $(id).addEventListener('input', () => { mfUpdTouched = true; })));
 
