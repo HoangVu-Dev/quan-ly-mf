@@ -292,7 +292,7 @@
     .vd .zero { opacity: .35; }
     .vd-ar { color: var(--brand); font-size: 11px; }
     /* Popup: ô Version, ngày hiệu lực, ngày mượn/trả, ngày cập nhật → căn giữa */
-    #mfVer, #mfDate, #logDate, #mfVerDate, #verDate, #logDept { text-align: center; font-weight: 600; }
+    #mfVer, #mfDate, #logDate, #mfVerDate, #verDate, #logDept, #jobDate { text-align: center; font-weight: 600; }
     #logDept { font-weight: 800; color: var(--brand-dark); letter-spacing: .5px; }
     /* Popup: mọi ô chọn (bộ phận, trạng thái, hành động, người mượn...) và các ô thông tin Mới / Cũ → căn giữa */
     .modal select { text-align: center; text-align-last: center; font-weight: 600; }
@@ -414,10 +414,6 @@
 
         <!-- Dòng riêng: lọc khoảng ngày (chỉ trang Mượn/Trả, Cập nhật MF) -->
         <div class="filter-line" id="filterLine">
-            <div id="inkSub" class="segmented">
-                <button id="subSETS" class="seg-btn on-all" onclick="setInkSub('SETS')">🧴 Bộ mực</button>
-                <button id="subJOBS" class="seg-btn" onclick="setInkSub('JOBS')">📄 Nhật ký in</button>
-            </div>
             <button id="btnSort" class="btn btn-light" onclick="toggleSort()">⇅ Mới nhất trước</button>
             <div id="filterAction" class="segmented">
                 <button id="fALL" class="seg-btn on-all" onclick="setActionFilter('ALL')">📋 Tất cả</button>
@@ -804,7 +800,13 @@
         const bar = $('deptBar');
         // Trang không chọn bộ phận: vẫn giữ chỗ (ẩn) để thanh tiêu đề + ô tìm kiếm nằm đúng vị trí như các trang khác
         bar.style.display = 'flex';
-        if (viewMode === 'AUDIT' || viewMode === 'VERSION' || viewMode === 'OVERVIEW' || viewMode === 'INK') {
+        if (viewMode === 'INK') {   // trang Mực in: 2 nút Bộ mực / Nhật ký in nằm ở thanh này (giống nút bộ phận)
+            bar.style.visibility = '';
+            bar.innerHTML = [['SETS', '🧴 BỘ MỰC'], ['JOBS', '📄 NHẬT KÝ IN']]
+                .map(([k, t]) => `<button class="dept-btn ${inkSub === k ? 'active' : ''}" onclick="setInkSub('${k}')">${t}</button>`).join('');
+            return;
+        }
+        if (viewMode === 'AUDIT' || viewMode === 'VERSION' || viewMode === 'OVERVIEW') {
             bar.style.visibility = 'hidden';
             bar.innerHTML = D.depts.map(d => `<button class="dept-btn" tabindex="-1">${esc(d)}</button>`).join('');
             return;
@@ -884,7 +886,7 @@
     // Lớp 1 – mật khẩu ĐĂNG NHẬP (mạnh): bắt buộc để xem dữ liệu, có "Ghi nhớ 30 ngày".
     // Lớp 2 – mật khẩu KHÓA TRANG (ngắn): mở / khóa thao tác thêm, sửa, xóa. Khóa lại vẫn xem được.
     let authToken = '', isUnlocked = false, hasPw = true, hasLogin = true, lastActive = Date.now();
-    const IDLE_LOCK_MIN = 30;    // không thao tác 30 phút thì tự KHÓA lại (vẫn đăng nhập)
+    const IDLE_LOCK_MIN = 480;   // không thao tác 8 giờ thì tự KHÓA lại (vẫn đăng nhập)
     let rememberMe = false;
     try { authToken = localStorage.getItem('df_token') || ''; rememberMe = !!authToken; if (!authToken) authToken = sessionStorage.getItem('df_token') || ''; } catch (e) {}
     // Ghi nhớ → lưu ở localStorage (còn khi tắt trình duyệt, 30 ngày); không → sessionStorage (đóng tab là mất)
@@ -1009,7 +1011,7 @@
         $('loginPin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitLogin(); } });
         ['mousemove','keydown','click'].forEach(ev => document.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
         setInterval(() => {
-            if (isUnlocked && Date.now() - lastActive > IDLE_LOCK_MIN * 60000) { toggleLock(); toast(`🔒 Tự khóa sau ${IDLE_LOCK_MIN} phút không thao tác`); }
+            if (isUnlocked && Date.now() - lastActive > IDLE_LOCK_MIN * 60000) { toggleLock(); toast(`🔒 Tự khóa sau ${IDLE_LOCK_MIN / 60} giờ không thao tác`); }
         }, 60000);
     });
 
@@ -1203,7 +1205,6 @@
         const kw = $('txtSearch').value.toUpperCase().trim();
         renderDeptBar();
         show('filterLine', viewMode === 'HISTORY' || viewMode === 'VERSION' || viewMode === 'INK');
-        show('inkSub', viewMode === 'INK');
         show('actINKSETS', viewMode === 'INK' && inkSub === 'SETS');
         show('actINKJOBS', viewMode === 'INK' && inkSub === 'JOBS');
         ['OVERVIEW','HISTORY','EMP','VERSION'].forEach(m => show('act' + m, viewMode === m));
@@ -1814,7 +1815,6 @@
     }
     function setInkSub(sub) {
         inkSub = sub; selected = null; currentPage = 1;
-        ['SETS','JOBS'].forEach(x => $('sub' + x).className = 'seg-btn' + (x === sub ? ' on-all' : ''));
         renderData();
     }
     // Mã bộ mực tự tăng: MUC-001, MUC-002 ... (số lớn nhất đang có + 1)
