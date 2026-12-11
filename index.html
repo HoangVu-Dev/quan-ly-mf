@@ -277,6 +277,7 @@
     .type-tag.off { background: #EEF2EF; color: var(--ink-2); border: 1px solid #D5DDD8; }
     .type-tag.proto { background: #F1EAFE; color: #6B35C9; border: 1px solid #D7C6F7; }
     .type-tag.tam { background: var(--amber-light); color: var(--amber-dark); border: 1px solid #F1D49A; }
+    .type-tag.cu { background: #E4E8E6; color: #5F6B65; border: 1px solid #CFD6D2; }
     .type-tag.cho { background: #E6F0FB; color: #1F5FA8; border: 1px solid #BCD4F0; }
     .stat-view { flex-wrap: wrap; }
     .how-tag.reissue { background: var(--amber-light); color: var(--amber-dark); border-color: #F1D49A; }
@@ -451,7 +452,7 @@
         <div id="mfMsg" class="msg"></div>
         <div class="form-row"><label>Mã MF *</label><input id="mfCode" autocomplete="off"></div>
         <div class="form-row"><label>Loại MF</label><select id="mfType" onchange="onMfVerInput()" title="Chỉ MF Chính thức mới ghi vào trang Cập nhật MF khi đổi phiên bản. Chờ áp dụng: chưa làm bản cũ thành Cũ cho tới khi đổi sang Chính thức">
-            <option>Chính thức</option><option>Chờ áp dụng</option><option>Prototype</option><option>Tạm</option></select></div>
+            <option>Chính thức</option><option>Chờ áp dụng</option><option>Prototype</option><option>Tạm</option><option value="Cũ">Cũ (gán tay)</option></select></div>
         <div class="form-row"><label>Version</label><input id="mfVer" autocomplete="off" oninput="onMfVerInput()"></div>
         <div class="form-row"><label>Ngày hiệu lực</label><input id="mfDate" type="date" oninput="onMfVerInput()" onchange="onMfVerInput()"></div>
         <div class="form-row" id="mfTotalRow"><label>Số bản in</label>
@@ -501,8 +502,8 @@
     <div class="modal-head"><span id="logTitle">Mượn MF</span><button class="x" onclick="closeModal('mdLog')">✖</button></div>
     <div class="modal-body">
         <div id="logMsg" class="msg"></div>
-        <div class="form-row"><label>Bộ phận</label><input id="logDept" readonly></div>
-        <div class="form-row" id="logActionRow"><label>Hành động</label><select id="logAction" onchange="refreshMfList(); updateLogInfo();"><option>Mượn</option><option>Trả</option></select></div>
+        <div class="form-row"><label>Bộ phận</label><select id="logDept" onchange="onLogDeptChange()" title="Đổi bộ phận ngay tại đây — trang Mượn / Trả phía sau cũng chuyển theo"></select></div>
+        <div class="form-row" id="logActionRow"><label>Hành động</label><select id="logAction" onchange="onLogActionChange()"><option>Mượn</option><option>Trả</option></select></div>
         <div class="form-row"><label>Ngày</label><input id="logDate" type="date"></div>
         <div class="form-row"><label>Mã MF *</label><input id="logMf" autocomplete="off" placeholder="Gõ để tìm mã MF...">
             <div id="mfPicked" class="mf-picked" title="Bấm để đổi MF khác"></div>
@@ -524,11 +525,11 @@
         <div id="scanMsg" class="msg"></div>
         <div id="scanList" class="scan-list"></div>
         <div class="seg scan-seg">
-            <button type="button" id="scanModeFile" class="on" onclick="setScanMode('file')">📤 Tải file lên Drive</button>
-            <button type="button" id="scanModeLink" onclick="setScanMode('link')">🔗 Dán link có sẵn</button>
+            <button type="button" id="scanModeLink" class="on" onclick="setScanMode('link')">🔗 Dán link có sẵn</button>
+            <button type="button" id="scanModeFile" onclick="setScanMode('file')">📤 Tải file lên Drive</button>
         </div>
-        <div class="form-row" id="scanFileRow"><label>File scan</label><input id="scanFile" type="file" accept=".pdf,image/*"></div>
-        <div class="form-row" id="scanLinkRow" style="display:none;"><label>Link file scan</label><input id="scanLink" placeholder="Dán link PDF (để trống = bỏ link ở các dòng đã chọn)"></div>
+        <div class="form-row" id="scanFileRow" style="display:none;"><label>File scan</label><input id="scanFile" type="file" accept=".pdf,image/*"></div>
+        <div class="form-row" id="scanLinkRow"><label>Link file scan</label><input id="scanLink" placeholder="Dán link PDF (để trống = bỏ link ở các dòng đã chọn)"></div>
     </div>
     <div class="modal-foot"><button class="btn btn-gray" onclick="closeModal('mdScan')">Đóng</button>
         <button class="btn btn-light" onclick="clearPicks(); closeModal('mdScan');">Bỏ chọn tất cả</button>
@@ -645,7 +646,8 @@
         <div id="jobMsg" class="msg"></div>
         <div class="form-row"><label>Ngày in</label><input id="jobDate" type="date"></div>
         <div class="form-row"><label>Loại in</label><select id="jobKind"><option>In thêm</option><option>In MF mới</option><option>Cập nhật MF</option><option>In khác</option></select></div>
-        <div class="form-row"><label>Mã MF</label><input id="jobCode" autocomplete="off" placeholder="Bỏ trống nếu không phải MF" oninput="jobInfo(true)"></div>
+        <div class="form-row"><label>Mã MF</label><input id="jobCode" autocomplete="off" placeholder="Gõ để lọc mã MF (bỏ trống nếu không phải MF)">
+            <div id="jobSuggest" class="suggest"></div></div>
         <div class="form-row"><label>Số bản</label>
             <div class="qty-wrap"><button type="button" onclick="step('jobCopies',-1,1); jobInfo()">▼</button><input id="jobCopies" type="number" min="1" value="1" oninput="jobInfo()"><button type="button" onclick="step('jobCopies',1,1); jobInfo()">▲</button></div></div>
         <div class="form-row"><label>Trang / bản</label>
@@ -1076,7 +1078,7 @@
 
     // ================= CHỌN NHIỀU DÒNG → GÁN CHUNG 1 FILE SCAN =================
     const scanPick = new Set();
-    let scanMode = 'file';
+    let scanMode = 'link';
     function updatePickUi() {
         if (!$('pickCount')) return;
         // bỏ các dòng không còn (đã xóa / khác bộ phận)
@@ -1122,9 +1124,10 @@
             return `<div>${fmtDate(l.date)} · <b>${esc(m ? m.code : '(MF đã xóa)')}</b> ${esc(m ? m.ver : '')} · ${esc(l.action)} ${l.qty} · ${esc(l.empCode)} ${esc(empName(l.empCode) || l.empName || '')}${l.link ? ' · <span style="color:var(--amber-dark)">đã có scan</span>' : ''}</div>`;
         }).join('');
         const had = list.filter(l => l.link).length;
-        setMsg('scanMsg', had ? `⚠️ ${had} dòng đã có file scan — sẽ được thay bằng file mới.` : 'Chọn file PDF / ảnh scan phiếu mượn-trả: tất cả dòng trên sẽ nhận chung file này.', had ? 'err' : 'ok');
+        setMsg('scanMsg', had ? `⚠️ ${had} dòng đã có file scan — sẽ được thay bằng file mới.` : 'Dán link file scan phiếu mượn-trả: tất cả dòng trên sẽ nhận chung link này.', had ? 'err' : 'ok');
         $('scanFile').value = ''; $('scanLink').value = '';
-        setScanMode('file');
+        setScanMode('link');
+        setTimeout(() => $('scanLink').focus(), 60);
         openModal('mdScan');
     }
     async function submitScan() {
@@ -1190,7 +1193,7 @@
     const mfTag = m => m.stat === 'OLD' ? '<span class="tag-old">Cũ</span>' : m.stat === 'WAIT' ? '<span class="tag-wait">Chờ</span>' : '<span class="tag-new">Mới</span>';
     // Loại MF: Chính thức (mặc định) / Prototype / Tạm. typeTag: chỉ hiện với MF KHÔNG chính thức (gọn);
     // typeCell: luôn hiện (dùng cho cột "Loại" ở trang chính)
-    const typeCls = t => t === 'Prototype' ? 'proto' : t === 'Tạm' ? 'tam' : t === 'Chờ áp dụng' ? 'cho' : 'off';
+    const typeCls = t => t === 'Prototype' ? 'proto' : t === 'Tạm' ? 'tam' : t === 'Chờ áp dụng' ? 'cho' : t === 'Cũ' ? 'cu' : 'off';
     const typeTag = m => m && m.type && m.type !== 'Chính thức' ? `<span class="type-tag ${typeCls(m.type)}">${esc(m.type)}</span>` : '';
     const typeCell = m => `<span class="type-tag ${typeCls(m.type || 'Chính thức')}">${esc(m.type || 'Chính thức')}</span>`;
 
@@ -1568,10 +1571,12 @@
         const l = id ? D.logs.find(x => x.id === id) : null;
         logEditId = l ? l.id : null;
         const dept = l ? l.dept : currentDept;
+        $('logDept').innerHTML = D.depts.map(d => `<option>${esc(d)}</option>`).join('');
         $('logDept').value = dept;
+        $('logDept').disabled = !!l;          // sửa dòng có sẵn: giữ nguyên bộ phận
         $('logAction').value = l ? l.action : action;
-        $('logActionRow').style.display = l ? 'flex' : 'none';
-        $('logTitle').textContent = l ? `✏️ Sửa dòng nhật ký — ${dept}` : `${action === 'Trả' ? '📤 Trả' : '📥 Mượn'} MF — ${dept}`;
+        $('logActionRow').style.display = 'flex';
+        setLogTitle();
         $('logDate').value = l ? l.date : today();
         refreshMfList(l && l.mfId);
         const m = l ? mfById[l.mfId] : null;
@@ -1587,6 +1592,21 @@
         openModal('mdLog');
         // Sửa: hiện MF đã chọn dạng đẹp, con trỏ ở ô người mượn. Thêm mới: con trỏ ở ô mã MF.
         setTimeout(() => { if (l) { $('logEmp').focus(); updatePicked(); } else $('logMf').focus(); }, 60);
+    }
+    function setLogTitle() {
+        const dept = $('logDept').value, a = $('logAction').value;
+        $('logTitle').textContent = logEditId ? `✏️ Sửa dòng nhật ký — ${dept}` : `${a === 'Trả' ? '📤 Trả' : '📥 Mượn'} MF — ${dept}`;
+    }
+    function onLogActionChange() { setLogTitle(); refreshMfList(); updateLogInfo(); }
+    // Đổi bộ phận trong popup → trang Mượn / Trả phía sau nhảy sang bộ phận đó luôn
+    function onLogDeptChange() {
+        const dept = $('logDept').value;
+        selectDept(dept);
+        setLogTitle();
+        const n = fillEmpSelect(dept, '');
+        $('logEmp').value = '';
+        refreshMfList(currentLogMfId()); updateLogInfo();
+        setMsg('logMsg', !n ? `⚠️ Bộ phận ${dept} chưa có nhân viên nào — thêm ở tab 👷 NHÂN VIÊN trước.` : `Đã chuyển sang bộ phận ${dept}.`, !n ? 'err' : 'ok');
     }
     async function submitLog() {
         const mfId = currentLogMfId();
@@ -1686,7 +1706,7 @@
         const type = $('mfType').value || 'Chính thức', official = type === 'Chính thức', pending = type === 'Chờ áp dụng';
         // Trạng thái: tính chung các loại trong cùng mã (bản Tạm mới nhất cũng làm bản trước thành Cũ),
         // TRỪ bản "Chờ áp dụng": không tính cho tới khi đổi sang Chính thức
-        const others = D.mf.filter(m => m.code.toUpperCase() === code && m.id !== mfEditId && m.type !== 'Chờ áp dụng');
+        const others = D.mf.filter(m => m.code.toUpperCase() === code && m.id !== mfEditId && m.type !== 'Chờ áp dụng' && m.type !== 'Cũ');
         const maxDate = others.reduce((mx, m) => (m.date > mx ? m.date : mx), '');
         // Trang Cập nhật MF: chỉ chính thức → chính thức (so với bản CHÍNH THỨC mới nhất cùng mã)
         const offs = others.filter(m => (m.type || 'Chính thức') === 'Chính thức');
@@ -1702,6 +1722,11 @@
         const isNew = !code || !date ? null : (date > maxDate || (date === maxDate && mfEditId && (mfById[mfEditId] || {}).stat === 'NEW') || !others.length);
         const sv = $('mfStatView');
         if (isNew === null) { sv.className = 'stat-view'; sv.innerHTML = '<span class="muted">Tự động theo ngày hiệu lực</span>'; return; }
+        if (type === 'Cũ') {
+            sv.className = 'stat-view';
+            sv.innerHTML = '<span class="badge-old">Cũ</span> <small>gán tay — luôn là Cũ, không làm thay đổi trạng thái các bản khác (vd MF gộp đã tách thành mã mới).</small>';
+            return;
+        }
         if (pending) {
             const dupP = D.mf.find(m => m.code.toUpperCase() === code && m.id !== mfEditId && String(m.ver).trim().toUpperCase() === ver && m.date === date);
             sv.className = 'stat-view';
@@ -1854,8 +1879,47 @@
         if (!await confirmBox(`Xóa bộ mực <b>${esc(k.code)}</b>?<br><small>Chỉ xóa được bộ chưa có lần in nào.</small>`)) return;
         const r = await api('deleteInk', k.code); toast((r.ok ? '✅ ' : '❌ ') + r.msg, !r.ok);
     }
+    // Ô Mã MF trong popup lần in: gõ để lọc, chọn đúng MF (mã + version + ngày) từ danh sách
+    let jobPickId = null, jobSg = [], jobSgIdx = -1;
+    function renderJobSuggest() {
+        const q = $('jobCode').value.trim().toUpperCase(), box = $('jobSuggest');
+        jobSg = D.mf.filter(m => !q || m.code.toUpperCase().includes(q) || String(m.ver).toUpperCase().includes(q))
+            .sort((a, b) => cmpCode(a.code, b.code) || (a.stat === 'OLD') - (b.stat === 'OLD') || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, 80);
+        jobSgIdx = -1;
+        box.innerHTML = jobSg.length ? jobSg.map((m, i) => `<div class="sg-item ${m.stat === 'OLD' ? 'old' : 'new'}${m.id === jobPickId ? ' active' : ''}" data-i="${i}">
+            <b>${esc(m.code)}</b>${typeTag(m)}<small>${esc(m.ver || '-')} · ${fmtDate(m.date)} · ${m.pages || 0} trang/bản</small>
+            <span class="sg-right">${mfTag(m)}</span></div>`).join('') : '<div class="sg-empty">Không có MF phù hợp — vẫn lưu được như mã tự do.</div>';
+        box.classList.add('show');
+    }
+    function pickJobMf(i) {
+        const m = jobSg[i]; if (!m) return;
+        jobPickId = m.id; $('jobCode').value = m.code;
+        $('jobSuggest').classList.remove('show');
+        $('jobPpc').value = m.pages || 0;          // lấy số trang / bản của MF — sửa lại nếu chỉ in vài trang
+        jobInfo();
+        $('jobCopies').focus(); $('jobCopies').select();
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        const inp = $('jobCode'), box = $('jobSuggest');
+        inp.addEventListener('input', () => { jobPickId = null; renderJobSuggest(); jobInfo(true); });
+        inp.addEventListener('focus', () => { inp.select(); renderJobSuggest(); });
+        inp.addEventListener('blur', () => setTimeout(() => box.classList.remove('show'), 150));
+        inp.addEventListener('keydown', e => {
+            const items = box.querySelectorAll('.sg-item');
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                if (!items.length) return; e.preventDefault();
+                jobSgIdx = (jobSgIdx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                items.forEach((el, i) => el.classList.toggle('active', i === jobSgIdx)); items[jobSgIdx].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter' && box.classList.contains('show') && items.length) {
+                e.preventDefault(); pickJobMf(jobSgIdx >= 0 ? jobSgIdx : 0);
+            } else if (e.key === 'Escape') box.classList.remove('show');
+        });
+        box.addEventListener('mousedown', e => { const it = e.target.closest('.sg-item'); if (it) { e.preventDefault(); pickJobMf(+it.dataset.i); } });
+    });
     function jobMf() {
         const v = $('jobCode').value.trim().toUpperCase(); if (!v) return null;
+        const pk = jobPickId && mfById[jobPickId];
+        if (pk && pk.code.toUpperCase() === v) return pk;
         const hits = D.mf.filter(m => m.code.toUpperCase() === v);
         return hits.find(m => m.stat === 'NEW') || hits[0] || null;
     }
@@ -1863,7 +1927,7 @@
         const m = jobMf();
         if (codeChanged && m && !jobEditId && !(+$('jobPpc').value)) $('jobPpc').value = m.pages || 0;
         const c = +$('jobCopies').value || 0, p = +$('jobPpc').value || 0;
-        $('jobInfoBox').innerHTML = `= <b>${fmtN(c * p)} trang</b>` + ($('jobCode').value.trim() ? (m ? ` · MF ${esc(m.code)} (${esc(m.ver || '-')})` : ' · <span style="color:var(--amber-dark)">không có MF này — lưu như mã tự do</span>') : '');
+        $('jobInfoBox').innerHTML = `= <b>${fmtN(c * p)} trang</b>` + ($('jobCode').value.trim() ? (m ? ` · MF ${esc(m.code)} (${esc(m.ver || '-')} · ${fmtDate(m.date)})` : ' · <span style="color:var(--amber-dark)">không có MF này — lưu như mã tự do</span>') : '');
     }
     function jobInkChanged() {
         const k = (D.inks || []).find(x => x.code === $('jobInk').value);
@@ -1877,7 +1941,7 @@
         $('jobInk').innerHTML = '<option value="">— Không gán bộ mực —</option>' + (D.inks || []).map(k => `<option value="${esc(k.code)}">${esc(k.code)} · ${esc(k.status)}</option>`).join('');
         $('jobDate').value = j ? j.date : today(); $('jobKind').value = j ? j.kind : 'In khác';
         const m = j ? mfById[j.mfId] : null;
-        $('jobCode').value = j ? (m ? m.code : j.code) : ''; $('jobCopies').value = j ? j.copies : 1; $('jobPpc').value = j ? j.ppc : 0;
+        $('jobCode').value = j ? (m ? m.code : j.code) : ''; jobPickId = m ? m.id : null; $('jobCopies').value = j ? j.copies : 1; $('jobPpc').value = j ? j.ppc : 0;
         $('jobInk').value = j ? j.ink : (cur ? cur.code : ''); $('jobPhase').value = j ? (j.phase || 'Mới') : (cur && cur.status === 'Đang dùng (bơm)' ? 'Bơm' : 'Mới');
         $('jobNote').value = j ? j.note : '';
         setMsg('jobMsg', j ? 'Sửa số liệu hoặc đổi bộ mực nếu ghi nhầm.' : 'In thêm, in MF mới và cập nhật MF được ghi TỰ ĐỘNG. Dùng ô này cho các lần in khác hoặc ghi bù.', 'ok');
